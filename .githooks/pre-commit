@@ -1,0 +1,6 @@
+#!/bin/sh
+# Git 负责的合并提交不重复报告分支中已检查的提交。
+if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  exit 0
+fi
+exec node tools/report.cjs check
