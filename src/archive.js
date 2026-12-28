@@ -6,7 +6,7 @@ function archiveRows() {
     list
       .map(
         (s) =>
-          `<tr><td><i class="swatch" style="--tone:${tone(s.batch)}"></i>${btn("detail:" + s.id, s.id, "link")}</td><td>${s.pos}</td><td>${reading(s)}</td><td>${tag(s)}</td><td>${s.sub}</td><td>${stage(s)}</td><td>${btn("locate:" + s.id, "蓝膜定位", "link")}</td></tr>`,
+          `<tr><td><i class="swatch" style="--tone:${tone(s.batch)}"></i>${btn("detail:" + s.id, s.id, "link")}</td><td>${s.pos}</td><td>${reading(s)}</td><td>${tag(s)}</td><td>${safe(s.sub)}</td><td>${stage(s)}</td><td>${btn("locate:" + s.id, "蓝膜定位", "link")}</td></tr>`,
       )
       .join("") || '<tr><td colspan="7">未找到匹配的样片，请检查批次和片号。</td></tr>'
   );
@@ -18,13 +18,13 @@ function detail(id) {
   const s = samples.find((x) => x.id === id);
   const records = [
     screening(s) + "　" + reading(s),
-    "基板材质　" + s.sub,
+    "基板材质　" + safe(s.sub),
     "装配前效率测试记录",
     "装配后效率复测记录",
     "单片报告配置",
   ];
   show(
-    "样片档案",
+    "样片档案 · " + safe(tray.name),
     sampleBanner(s) +
       `<p>蓝膜位置　<b>${s.pos}</b>　　当前工序　<b>${stage(s)}</b></p><h3>工序与测试记录</h3><div class="history">${stages.map((v, i) => btn("record:" + id + ":" + i, `<div>${v}<small>${s.step < 0 && i ? "已终止" : s.step > i || !i ? records[i] : "暂无记录"}</small></div>${icon("next")}`, "")).join("")}</div><small>示例档案，暂存的表单草稿不改变工序进度。</small>`,
     btn("locate:" + id, "在蓝膜上定位", "btn primary"),

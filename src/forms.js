@@ -106,7 +106,7 @@ function formPage() {
 function saveDraft() {
   const form = $("draft");
   if (!form) return;
-  drafts.set(current + "-" + page, { data: new FormData(form), rows: $("testRows")?.rows.length || 0 });
+  drafts.set(draftKey(), { data: new FormData(form), rows: $("testRows")?.rows.length || 0 });
 }
 function addRow() {
   const t = $("testRows"),
@@ -114,7 +114,7 @@ function addRow() {
   t.insertAdjacentHTML("beforeend", testRow(cols, t.rows.length, "", page === 5));
 }
 function restore() {
-  const draft = drafts.get(current + "-" + page);
+  const draft = drafts.get(draftKey());
   if (!draft || !$("draft")) return;
   if ($("testRows")) while ($("testRows").rows.length < draft.rows) addRow();
   for (const el of $("draft").elements) {
@@ -123,24 +123,32 @@ function restore() {
   }
 }
 function newSample(pos) {
-  const free = empty.filter((p) => !samples.some((s) => s.pos === p));
+  const free = freeSlots();
   if (!free.length) {
-    show("样片建档", hint("演示蓝膜已无空位。刷新页面可恢复初始排布。"));
+    show("样片建档", hint("该盘已无空位，请调整蓝膜盘设置或新建蓝膜盘。"));
     return;
   }
-  const b = filter || 6;
+  const b = filter || samples.at(-1)?.batch || 1;
+  const nextNumber = (batch) =>
+    Array.from({ length: 99 }, (_, i) => i + 1).find(
+      (n) => !samples.some((s) => s.batch === batch && s.n === n),
+    ) ?? "";
   show(
-    "样片建档",
+    "样片建档 · " + safe(tray.name),
     `<form id="create"><div class="fields">
  <label>批次号<input name="batch" type="number" min="1" max="99" value="${b}" required></label>
- <label>片号<input name="number" type="number" min="1" max="99" value="${samples.filter((s) => s.batch === b).length + 1}" required></label>
+ <label>片号<input name="number" type="number" min="1" max="99" value="${nextNumber(b)}" required></label>
  <label class="wide">蓝膜位置<select name="pos">${options(
    free.map((v) => [v, v]),
    pos || free[0],
  )}</select></label>
- <small class="wide" id="createMsg">仅在本次演示中建档，刷新页面后清空。</small></div></form>`,
+ <small class="wide" id="createMsg">片号在本盘内唯一。编号和位置保存在本机，测试表单仅暂存。</small></div></form>`,
     btn("close", "取消") + '<button class="btn primary" form="create">建档并进入初筛</button>',
   );
+  const fields = $("create").elements;
+  fields.batch.oninput = () => {
+    fields.number.value = nextNumber(+fields.batch.value);
+  };
 }
 function create(form) {
   const data = new FormData(form),
@@ -154,15 +162,18 @@ function create(form) {
   }
   samples.push({ batch, n, id, pos: data.get("pos"), sub: "—", step: 0, voltage: "" });
   filter = 0;
+  current = id;
+  persistTrays();
   go(2, id);
 }
 function help() {
   show(
     "使用说明",
-    `<h3>光电池封装与测试管理系统　V0.1</h3>
+    `<h3>光电池封装与测试管理系统　V0.2</h3>
  <p>点击蓝膜上的片号选片，或在搜索框输入 03-02。点击图例筛选批次，再点一次恢复全部。点击虚线空位可演示建档。</p>
- <p>从样片详情查看档案，点击各道工序试填表单。切换页面会暂存草稿，刷新或关闭后全部重置。</p>
- <p>排布参考项目的六批取片图。行列坐标、批内编号、读数、工序状态和档案均为演示示例，白色位置暂作空位使用。</p>
+ <p>从样片详情查看档案，点击各道工序试填表单。切换页面会暂存草稿，刷新或关闭只清空表单草稿。</p>
+ <p>在蓝膜盘列表新建或设置盘，点选格位可排除缺角。同一片号可分属不同盘，按盘名、来料批号、取片批次或片号查找。</p>
+ <p>盘和建档信息仅存于当前浏览器与文件路径，清除浏览器数据会丢失。示例盘排布参考项目的六批取片图。行列坐标、批内编号、读数、工序状态和档案均为演示示例，白色位置暂作空位使用。</p>
  ${hint("本版只演示界面流程，尚未连接数据库与测试设备。工序判定、效率计算、文件上传、绘图和报告导出均未接入。")}`,
     btn("close", "知道了", "btn primary"),
   );
