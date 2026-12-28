@@ -1,0 +1,28 @@
+# 本机配置与依赖
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+node_modules/
+__pycache__/
+.DS_Store
+Thumbs.db
+*.log
+
+# 打包结果、实验数据和报告
+dist/
+data/
+reports/
+uploads/
+*.db
+*.sqlite*
+*.csv
+*.xlsx
+*.xls
+*.docx
+*.doc
+*.pdf
+*.pptx
+*.pem
+*.key
