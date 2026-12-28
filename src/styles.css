@@ -1323,3 +1323,274 @@ body.zoom .legend {
   min-height: 55px;
   padding-block: 5px;
 }
+
+/* 蓝膜盘切换、盘列表与可编辑的排布预览 */
+#trayPick {
+  width: clamp(148px, 17vw, 250px);
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 500;
+}
+.trayStamp {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  font-size: 12px;
+  color: #506e92;
+  background: #f8fbffdf;
+  padding: 3px 8px;
+  max-width: 36%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  border-radius: 5px;
+  pointer-events: none;
+}
+body.zoom .field {
+  overflow: auto;
+  place-items: safe center;
+}
+body.zoom .wafer {
+  min-width: var(--zoomSize);
+}
+.legend {
+  overflow: auto;
+}
+.slot .icon {
+  max-width: 68%;
+  max-height: 68%;
+}
+.catalog {
+  overflow: hidden;
+}
+.catalog th,
+.catalog td {
+  padding: 14px 16px;
+}
+.catalog td:first-child .row {
+  min-width: 160px;
+}
+.catalog small {
+  display: block;
+}
+.catalog td:first-child strong,
+.catalog td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 200px;
+  min-width: 96px;
+}
+.catalog td:first-child strong {
+  display: inline-block;
+  vertical-align: middle;
+}
+.activeTray {
+  background: #f6faff;
+}
+.diskIcon {
+  display: grid;
+  place-items: center;
+  background: #e4efff;
+  color: var(--blue);
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  flex: none;
+}
+.diskIcon svg {
+  width: 23px;
+  height: 23px;
+}
+.batchLinks {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  max-width: 295px;
+  min-width: 144px;
+}
+.batchLink {
+  font-size: 12px;
+  padding: 3px 7px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  gap: 5px;
+}
+.batchLink .swatch {
+  margin: 0;
+  width: 9px;
+  height: 9px;
+}
+.batchLink:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.localNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--dim);
+  margin-top: 16px;
+}
+.emptyTray {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 14px;
+  min-height: 290px;
+  overflow-wrap: anywhere;
+}
+.emptyTray .diskIcon {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+}
+.emptyTray .diskIcon svg {
+  width: 36px;
+  height: 36px;
+}
+.emptyTray p:not(.muted) {
+  max-width: 240px;
+  line-height: 1.8;
+  margin: 4px 0;
+}
+dialog:has(#layoutPreview button:nth-child(13)[data-pos="A13"]) {
+  width: min(680px, 94vw);
+}
+#trayForm {
+  gap: 12px;
+}
+#trayForm label {
+  min-width: 0;
+}
+#trayForm .link {
+  height: auto;
+}
+#layoutPreview {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(30px, 54px));
+  gap: 5px;
+  padding: 13px;
+  max-height: 245px;
+  min-width: 0;
+  overflow: auto;
+  justify-content: safe center;
+  border-radius: 10px;
+  background: #f4f8ff;
+  border: 1px solid #d8e6f9;
+}
+#layoutPreview button {
+  color: #2051ac;
+  font-size: 12px;
+  height: 34px;
+  border-radius: 6px;
+  background: #dfeaff;
+  border: 1px solid #b6cef9;
+}
+#layoutPreview button[aria-pressed="false"] {
+  background: white;
+  border: 1px dashed #b6c6da;
+  color: #808fa6;
+  text-decoration: line-through;
+}
+#layoutPreview button:hover {
+  border-color: var(--blue);
+}
+#layoutPreview button:disabled {
+  background: #3863b3;
+  color: white;
+  opacity: 1;
+  border: none;
+}
+#layoutError {
+  color: #bd3525;
+  font-size: 13px;
+}
+#layoutError:empty {
+  display: none;
+}
+@media (max-height: 780px) {
+  .navLabel {
+    margin-top: 16px;
+    margin-bottom: 6px;
+  }
+  aside button {
+    height: 41px;
+  }
+  #layoutPreview {
+    max-height: 220px;
+  }
+}
+@media (max-width: 700px) {
+  #trayPick {
+    width: 42vw;
+  }
+  #trayForm {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .trayStamp {
+    font-size: 10px;
+    left: 4px;
+    bottom: 2px;
+  }
+  .map .bar .tools {
+    gap: 0;
+  }
+  .map .bar select {
+    max-width: 94px;
+  }
+  .catalog .bar small {
+    font-size: 11px;
+  }
+  .catalog .bar {
+    padding-inline: 12px;
+  }
+  .catalog thead {
+    display: none;
+  }
+  .catalog table,
+  .catalog tbody {
+    display: block;
+    white-space: normal;
+  }
+  .catalog tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 16px;
+    border-top: 1px solid var(--line);
+  }
+  .catalog td {
+    display: block;
+    border: none;
+    padding: 0;
+    grid-column: 1/-1;
+  }
+  .catalog td:nth-child(2) {
+    max-width: none;
+  }
+  .catalog td:nth-child(2)::before {
+    content: "来料批号　";
+    color: var(--dim);
+  }
+  .catalog td:nth-child(3),
+  .catalog td:nth-child(4) {
+    grid-column: auto;
+  }
+  .catalog td:nth-child(3)::before {
+    content: "行 × 列　";
+    color: var(--dim);
+  }
+  .catalog td:nth-child(4)::before {
+    content: "已建档　";
+    color: var(--dim);
+  }
+  .catalog td:last-child .tools {
+    justify-content: flex-end;
+    gap: 22px;
+  }
+}

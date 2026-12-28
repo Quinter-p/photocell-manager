@@ -18,20 +18,29 @@ function film() {
  </svg>`;
 }
 function mapContent() {
+  const { rows, cols } = tray;
+  // 在圆形膜内等比缩放整个矩阵，轴标留在格位外侧。
+  const scale = Math.min(1, 86 / Math.hypot(Math.min(66, cols * 16), Math.min(71, rows * 13)));
+  const dx = Math.min(66 / cols, 16) * scale,
+    dy = Math.min(71 / rows, 13) * scale;
+  const left = 51.5 - (cols * dx) / 2,
+    top = 51.5 - (rows * dy) / 2;
+  const size = Math.min(3.3, dx * 0.232, dy * 0.49);
   const slots = [];
-  for (let i = 0; i < 5; i++)
+  for (let c = 0; c < cols; c++)
     slots.push(
-      `<span class="axis" style="top:9.95%;height:4%;width:10.5%;left:${21.25 + i * 11.75}%">${i + 1}</span>`,
+      `<span class="axis" style="top:${top - 4.5}%;height:4%;width:${dx}%;left:${left + c * dx}%">${c + 1}</span>`,
     );
-  for (let i = 0; i < 8; i++)
+  for (let r = 0; r < rows; r++)
     slots.push(
-      `<span class="axis" style="left:17.2%;width:3%;height:7.65%;top:${14.95 + i * 8.925}%">${"ABCDEFGH"[i]}</span>`,
+      `<span class="axis" style="left:${left - 3.5}%;width:3%;height:${dy}%;top:${top + r * dy}%">${coord(r, 0)[0]}</span>`,
     );
-  for (let pos of [...empty, ...examples.map((x) => x.pos)]) {
-    const s = samples.find((x) => x.pos === pos),
+  const byPos = new Map(samples.map((s) => [s.pos, s]));
+  for (const pos of positions(tray)) {
+    const s = byPos.get(pos),
       r = pos.charCodeAt(0) - 65,
-      c = Number(pos[1]) - 1;
-    const xy = `left:${21.25 + c * 11.75}%;top:${14.95 + r * 8.925}%`;
+      c = Number(pos.slice(1)) - 1;
+    const xy = `left:${left + (c + 0.06) * dx}%;top:${top + (r + 0.07) * dy}%;width:${dx * 0.88}%;height:${dy * 0.86}%;font-size:${size}cqw`;
     slots.push(
       s
         ? `<button data-act="choose:${s.id}" aria-pressed="${s.id === current}" title="${s.id} · ${pos} · ${stage(s)}" class="cell ${s.id === current ? "chosen" : ""} ${filter && filter !== s.batch ? "dimmed" : ""}" style="${xy};--tone:${tone(s.batch)}">${s.id}</button>`
@@ -42,16 +51,17 @@ function mapContent() {
 }
 function mapPanel() {
   const count = samples.filter((s) => !filter || s.batch === filter).length;
+  const available = freeSlots().length;
+  const large = Math.max(tray.cols * 64, tray.rows * 45);
   return `<section class="card map">
- <div class="split bar"><div class="row"><h2>蓝膜排布图</h2><span class="count">${count} 片</span></div><div class="tools">${batchSelect()}<span class="line"></span>${ib("zoom", zoom ? "还原排布图" : "放大排布图", zoom ? "shrink" : "expand")}</div></div>
- <div class="field"><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i><div class="wafer">${mapContent()}</div></div>
+ <div class="split bar"><div class="row"><h2>蓝膜排布图</h2><span class="count">${count} 片</span></div><div class="tools">${ib("editTray:" + tray.id, "蓝膜盘设置", "sliders")}${batchSelect()}<span class="line"></span>${ib("zoom", zoom ? "还原排布图" : "放大排布图", zoom ? "shrink" : "expand")}</div></div>
+ <div class="field"><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i><div class="wafer" style="--zoomSize:${large}px">${mapContent()}</div>
+ <div class="trayStamp">${tray.rows} × ${tray.cols}　${safe(tray.lot || (tray.id === 1 ? "1550 nm InP" : ""))}</div></div>
  <div class="legend">${batches()
    .map((n) =>
      btn("batch:" + n, `<i class="swatch" style="--tone:${tone(n)}"></i>第${n}批`, n === filter ? "on" : ""),
    )
-   .join(
-     "",
-   )}${empty.some((pos) => !samples.some((s) => s.pos === pos)) ? btn("new", '<i class="swatch blank"></i>空位', "") : ""}</div>
+   .join("")}${available ? btn("new", '<i class="swatch blank"></i>空位 ' + available, "") : ""}</div>
  </section>`;
 }
 function chip() {
@@ -92,7 +102,7 @@ function info() {
  <div class="metrics">${[
    ["蓝膜位置", s.pos],
    ["开路电压", reading(s)],
-   ["基板材质", s.sub],
+   ["基板材质", safe(s.sub)],
  ]
    .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`)
    .join("")}</div></section>

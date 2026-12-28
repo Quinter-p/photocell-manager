@@ -1,7 +1,10 @@
 "use strict";
-// 独立离线界面。示例记录和表单内容均只在当前页面内存中保留。
+// 离线界面的通用组件。
 const $ = (id) => document.getElementById(id);
 const paths = {
+  trays: "M3 5h18M3 12h18M3 19h18M7 3v4M7 10v4M7 17v4",
+  disk: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 8h8v8H8zM12 8v8M8 12h8",
+  sliders: "M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   folder: "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18",
   scope:
@@ -39,6 +42,8 @@ const ib = (act, label, i) =>
 const pages = ["蓝膜总览", "样片档案", "裸片初筛", "基板封装", "裸片效率测试", "散热结构封装", "单片报告"];
 const icons = ["grid", "folder", "scope", "layers", "chart", "fan", "file"];
 const stages = pages.slice(2);
+const LIST = pages.push("蓝膜盘列表") - 1;
+icons.push("trays");
 const pad = (n) => String(n).padStart(2, "0");
 const colors = [
   "#4266cb",
