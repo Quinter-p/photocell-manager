@@ -31,9 +31,12 @@ function validateTray(t) {
     ids = new Set();
   if (!free.size) throw Error("无可用位置");
   for (const s of t.items) {
+    const unnumbered = s.batch === null && s.n === null && s.id === s.pos && !s.trace?.batch;
+    const numbered = Number.isInteger(s.batch) && s.batch >= 1 && s.batch <= 99 &&
+      Number.isSafeInteger(s.n) && s.n >= 1 &&
+      [s.batch + "-" + pad(s.n), pad(s.batch) + "-" + pad(s.n)].includes(s.id);
     if (
-      ![s.batch, s.n].every((v) => Number.isInteger(v) && v >= 1 && v <= 99) ||
-      s.id !== pad(s.batch) + "-" + pad(s.n) ||
+      (!unnumbered && !numbered) ||
       ids.has(s.id) ||
       !free.delete(s.pos) ||
       !Number.isInteger(s.step) ||
@@ -45,6 +48,48 @@ function validateTray(t) {
       throw Error("样片数据异常");
     ids.add(s.id);
   }
+}
+// 仅处理完整匹配的旧内置盘。先算出整盘映射，再一次性应用，避免冲突时只改了一半。
+function upgradeDemoNumbers(t) {
+  if (!t || t.id !== 1 || t.date !== "" || t.traceId) return;
+  const byPos = new Map(t.items.map((s) => [s.pos, s]));
+  const isLegacy = examples.every((example) => {
+    const old = byPos.get(example.pos);
+    return old && old.id === legacyExampleIds.get(example.pos) &&
+      old.step === example.step && old.sub === example.sub && old.voltage === example.voltage;
+  });
+  if (!isLegacy) return;
+  const extras = t.items.filter((s) => !legacyExampleIds.has(s.pos));
+  const used = new Set();
+  const conflict = "示例盘的新片号与手动建档冲突，已保留原编号。";
+  // 先保留已按盘编号的追加片，包括跳号。两个追加片占同一号时不推测归属。
+  for (const s of extras) {
+    if (s.n <= examples.length) continue;
+    if (used.has(s.n)) return conflict;
+    used.add(s.n);
+  }
+  const planned = new Map(examples.map((s) => [s.pos, s.n]));
+  const previous = new Set(legacyExampleIds.values());
+  let next = examples.length + 1;
+  for (const s of extras) {
+    if (s.n > examples.length) continue;
+    // 旧版建档按批取最小空号，例如第六批已有 01、02，下一片就是 06-03。
+    let first = 1;
+    while (previous.has(pad(s.batch) + "-" + pad(first))) first++;
+    if (s.n !== first || s.step !== 0 || s.sub !== "—" || s.voltage !== "" || s.trace || s.dieId)
+      return conflict;
+    previous.add(s.id);
+    while (used.has(next)) next++;
+    planned.set(s.pos, next++);
+  }
+  const selected = t.items.find((s) => s.id === t.selected);
+  for (const [pos, n] of planned) {
+    const s = byPos.get(pos);
+    if (!legacyExampleIds.has(pos)) s.legacyId = s.id;
+    s.n = n;
+    s.id = pad(s.batch) + "-" + pad(n);
+  }
+  if (selected) t.selected = selected.id;
 }
 function loadTrays() {
   const first = {
@@ -58,7 +103,7 @@ function loadTrays() {
       (p, i) => layout[Math.floor(i / layout[0].length)][i % layout[0].length] === " ",
     ),
     items: examples.slice(),
-    selected: "03-02",
+    selected: defaultExampleId,
   };
   let raw;
   try {
@@ -66,8 +111,11 @@ function loadTrays() {
     if (raw) {
       const { trays, active } = JSON.parse(raw);
       trays.forEach(validateTray);
-      if (trays.some((t) => t.id === active) && new Set(trays.map((t) => t.id)).size === trays.length)
-        return { trays, active, raw };
+      validateTraceStore(trays);
+      if (trays.some((t) => t.id === active) && new Set(trays.map((t) => t.id)).size === trays.length) {
+        const demoNotice = upgradeDemoNumbers(trays.find((t) => t.id === 1));
+        return { trays, active, raw, demoNotice };
+      }
       throw Error("盘号异常");
     }
   } catch {
@@ -85,7 +133,7 @@ const store = loadTrays();
 let tray = store.trays.find((t) => t.id === store.active);
 let samples = tray.items;
 let current = samples.find((s) => s.id === tray.selected)?.id || samples[0]?.id || "";
-const draftKey = () => [tray.id, current, page].join(":");
+const draftKey = () => [tray.id, sample()?.pos || current, page].join(":");
 
 function persistTrays() {
   if (store.warning) return;
@@ -131,12 +179,12 @@ function trayRows() {
   return (
     sorted
       .map((t) => {
-        const groups = [...new Set(t.items.map((s) => s.batch))].sort((a, b) => a - b);
+        const groups = [...new Set(t.items.map((s) => s.batch).filter(Boolean))].sort((a, b) => a - b);
         const matchesBatch = groups.some((b) => ["第" + b + "批", pad(b)].some((v) => v.includes(term)));
-        const hit = t.items.find((s) => s.id === term);
+        const hit = t.items.find((s) => s.id === term || boardCode(t,s)?.toLowerCase() === term);
         if (
           !matchesBatch &&
-          ![t.name, t.lot, t.date, ...t.items.map((s) => s.id)].some((v) => v.toLowerCase().includes(term))
+          ![t.name, t.lot, t.date, t.code || "", ...t.items.flatMap((s) => [s.id,boardCode(t,s) || ""])].some((v) => v.toLowerCase().includes(term))
         )
           return "";
         const links = groups
@@ -150,7 +198,7 @@ function trayRows() {
           .join("");
         return `<tr class="${t === tray ? "activeTray" : ""}"><td><div class="row"><i class="diskIcon">${icon("disk")}</i>
       <div><strong>${safe(t.name)}</strong> ${t === tray ? '<span class="tag wait">当前</span>' : ""}
-      <small>${t.date ? safe(t.date) : "示例盘"}</small></div></div></td>
+      <small>${t.code ? safe(t.code) + " · " : ""}${t.date ? safe(t.date) : "示例盘"}</small></div></div></td>
       <td>${safe(t.lot) || "—"}</td><td>${t.rows} × ${t.cols}</td>
       <td>${t.items.length} / ${positions(t).length}</td>
       <td><div class="batchLinks">${links || "<small>暂无样片</small>"}</div></td>
@@ -169,8 +217,8 @@ function trayList() {
 function emptyTray() {
   return `<section class="card emptyTray"><i class="diskIcon">${icon("disk")}</i>
   <h2>${safe(tray.name)}</h2><p class="muted">${tray.rows} 行 × ${tray.cols} 列　共 ${positions(tray).length} 个可用位置</p>
-  <p>还没有样片。选择蓝膜图上的空位，或点击下方按钮建立第一片档案。</p>
-  ${btn("new", "样片建档", "btn primary", "plus")}${btn("page:" + LIST, "查看蓝膜盘列表", "link")}</section>`;
+  <p>可先准备基板，或按格位登记初筛。选定基板后再给对应的片子编号。</p>
+  ${btn("new", "登记格位", "btn primary", "plus")}${btn("page:" + LIST, "查看蓝膜盘列表", "link")}</section>`;
 }
 
 // 编辑器只改变副本，保存前验证已占位置仍在新范围内。
@@ -193,7 +241,10 @@ function trayEditor(id) {
     source ? "蓝膜盘设置" : "新建蓝膜盘",
     `<form id="trayForm" class="fields" autocomplete="off">
       <label>蓝膜盘名称<input required maxlength="36" name="title" value="${safe(t.name)}"></label>
-      <label>来料批号（选填）<input maxlength="40" name="lot" placeholder="如 INP-2401" value="${safe(t.lot)}"></label>
+      <label>来料批号（选填）<input maxlength="40" name="lot" ${t.traceId ? "readonly" : ""} placeholder="如 INP-2401" value="${safe(t.lot)}"></label>
+      <label>来料年月（YYMM）<input name="month" maxlength="4" placeholder="如 2612" value="${t.code?.split("-")[1] || ""}" ${t.traceId ? "readonly" : ""}></label>
+      <label>当月盘序<input type="number" min="1" max="9999" name="disk" placeholder="如 1" value="${t.code?.split("-")[2] || ""}" ${t.traceId ? "readonly" : ""}></label>
+      <small class="wide" id="codePreview"></small>
       <label>行数（1–16）<input required type="number" name="rows" min="1" max="16" value="${t.rows}"></label>
       <label>列数（1–16）<input required type="number" name="cols" min="1" max="16" value="${t.cols}"></label>
       <div class="wide split"><b id="capacity"></b><button type="button" id="enableAll" class="link">启用全部</button></div>
@@ -209,6 +260,14 @@ function trayEditor(id) {
   const error = (msg) => {
     $("layoutError").textContent = msg;
   };
+  function codePreview() {
+    const code = trayCode(fields.month.value, fields.disk.value);
+    $("codePreview").textContent = t.traceId ? "来源已锁定 · " + t.code :
+      code ? code + "　首个铝基板号示例 " + physicalCode(code, "Al", 1) :
+        "可暂不填。取片前须填写来料年月和盘序，同月不同来料也须使用不同盘序。";
+  }
+  fields.month.oninput = fields.disk.oninput = codePreview;
+  codePreview();
   function preview() {
     const rows = +fields.rows.value,
       cols = +fields.cols.value;
@@ -254,7 +313,11 @@ function trayEditor(id) {
     const name = fields.title.value.trim();
     if (!name || store.trays.some((x) => x !== source && x.name.toLowerCase() === name.toLowerCase()))
       return error("盘名不能为空或与已有盘重复。");
-    Object.assign(t, geometry, { name, lot: fields.lot.value.trim() });
+    const code = trayCode(fields.month.value, fields.disk.value);
+    if ((fields.month.value || fields.disk.value) && !code) return error("请填写正确的年月和盘序，如 2612 和 1。");
+    if (code && store.trays.some((x) => x !== source && x.code === code)) return error("盘号已使用，请换一个盘序。");
+    if (t.traceId && (code !== t.code || t.lot !== fields.lot.value.trim())) return error("该盘已锁定来源信息。");
+    Object.assign(t, geometry, { name, lot: fields.lot.value.trim(), code });
     if (!source) store.trays.push(t);
     if (source && page === LIST) {
       persistTrays();

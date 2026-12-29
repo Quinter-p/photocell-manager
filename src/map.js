@@ -87,13 +87,21 @@ function chip() {
  </g></svg>`;
 }
 function sampleBanner(s) {
-  return `<div class="sample">${chip()}<div class="row"><strong>${s.id}</strong>${tag(s)}</div><p>第 ${s.batch} 批　/　第 ${s.n} 片</p></div>`;
+  return `<div class="sample">${chip()}<div class="row"><strong>${s.id}</strong>${tag(s)}</div><p>${s.n ? "取片批次 " + s.batch + "　/　片号 " + pad(s.n) : "仅登记格位 · 待选基板"}</p></div>`;
 }
 function info() {
   const s = sample(),
+    x = s.trace,
+    states = x ? [
+      x.checks.length ? (s.step < 0 ? "异常" : "已完成") : x.batch ? "已跳过" : "可选",
+      x.cell ? "已完成" : x.loss ? "已损耗" : x.batch ? "待焊接" : "待取片",
+      x.tests.some((m) => m.stage === "welded") ? "已完成" : x.assembly ? "已跳过" : "可选",
+      x.assembly ? (x.tests.some((m) => m.stage === "assembled") ? "已完成" : "待测试") : "未封装",
+      "未出具",
+    ] : null,
     done = Math.max(0, s.step),
-    go = s.step < 0 ? 0 : Math.min(s.step, 4);
-  const next = ["录入初筛数据", "填写基板封装记录", "录入裸片效率数据", "填写散热封装记录", "配置单片报告"][
+    go = s.step < 0 ? 0 : x?.assembly ? 3 : Math.min(s.step, 4);
+  const next = x?.loss ? "查看损耗记录" : x?.assembly ? "查看封装与测试" : ["录入初筛数据", "填写基板焊接记录", "录入焊后测试数据", "填写后续封装记录", "配置单片报告"][
     go
   ];
   return `<div class="info"><section class="card detail">
@@ -106,7 +114,7 @@ function info() {
  ]
    .map(([k, v]) => `<div><small>${k}</small><b>${v}</b></div>`)
    .join("")}</div></section>
- <section class="card progress"><div class="split bar"><h2>工序进度</h2><small>${s.step < 0 ? "已终止" : done + " / 5 已完成"}</small></div>
- <div class="steps">${stages.map((t, i) => `<button class="step ${i < done ? "done" : i === s.step ? "now" : ""}" data-act="page:${i + 2}"><span class="num">${i < done ? icon("check") : i + 1}</span>${t}<em>${s.step < 0 ? (i ? "已终止" : "异常") : i < done ? "已完成" : i === s.step ? "待录入" : "未开始"}</em>${icon("next")}</button>`).join("")}</div>
- ${btn("page:" + (2 + go), (s.step < 0 ? "查看初筛记录" : s.step === 5 ? "查看单片报告" : next) + icon("arrow"), "btn primary")}</section></div>`;
+ <section class="card progress"><div class="split bar"><h2>工序进度</h2><small>${x ? traceState(s) : s.step < 0 ? "已终止" : done + " / 5 已完成"}</small></div>
+ <div class="steps">${stages.map((t, i) => `<button class="step ${states ? (states[i] === "已完成" ? "done" : i === go ? "now" : "") : i < done ? "done" : i === s.step ? "now" : ""}" data-act="page:${i + 2}"><span class="num">${(states ? states[i] === "已完成" : i < done) ? icon("check") : i + 1}</span>${t}<em>${states ? states[i] : s.step < 0 ? (i ? "已终止" : "异常") : i < done ? "已完成" : i === s.step ? "待录入" : "未开始"}</em>${icon("next")}</button>`).join("")}</div>
+ ${btn(s.trace?.loss ? "timeline:" + tray.id + ":" + s.id : "page:" + (2 + go), (s.step < 0 ? "查看初筛记录" : s.step === 5 ? "查看单片报告" : next) + icon("arrow"), "btn primary")}</section></div>`;
 }
