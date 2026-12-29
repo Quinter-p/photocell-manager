@@ -61,7 +61,7 @@ function render() {
               ? formPage()
               : emptyTray();
   $("main").innerHTML =
-    (store.warning ? `<div class="hint bad">${store.warning}</div>` : "") +
+    (store.warning || store.demoNotice ? `<div class="hint bad">${store.warning || store.demoNotice}</div>` : "") +
     `<div class="title"><div class="row"><h1>${pages[page]}</h1>${page === LIST || page === LIBRARY ? "" : trayPicker()}</div><div class="tools">${actions}</div></div>` +
     content;
   document.body.classList.toggle("zoom", zoom);

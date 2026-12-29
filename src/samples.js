@@ -1,8 +1,9 @@
 "use strict";
 
-// 排布参考项目中的蓝膜取片图。批内先从下到上、同排从左到右编号，仅供演示。
+// 演示盘从下到上、同排从左到右连续取片。批内顺序仅用于还原材质和识别旧编号。
 const layout = [" 066 ", "00555", "45555", "34444", "22333", "22222", "11112", "11   "];
 const examples = [],
+  legacyExampleIds = new Map(),
   counter = {};
 for (let r = 7; r >= 0; r--)
   [...layout[r]].forEach((v, c) => {
@@ -10,27 +11,24 @@ for (let r = 7; r >= 0; r--)
     const pos = "ABCDEFGH"[r] + (c + 1);
     if (v === "0") return;
     const batch = Number(v),
-      n = (counter[v] = (counter[v] || 0) + 1);
-    const id = pad(batch) + "-" + pad(n),
-      idx = examples.length;
+      order = (counter[v] = (counter[v] || 0) + 1),
+      idx = examples.length,
+      n = idx + 1,
+      id = pad(batch) + "-" + pad(n);
+    legacyExampleIds.set(pos, pad(batch) + "-" + pad(order));
     const sub =
       batch === 1
-        ? n <= 3
+        ? order <= 3
           ? "陶瓷"
           : "铝"
         : batch === 2
-          ? n <= 4
+          ? order <= 4
             ? "陶瓷"
             : "铝"
-          : batch === 5 && n >= 4
+          : batch === 5 && order >= 4
             ? "铝"
             : "薄铜";
-    const step =
-      id === "03-02"
-        ? 2
-        : [5, 4, 3, 5, 2, 4, 3, 1, 4, 2, 5, -1, 1, 4, 3, 2, 1, 4, 2, 1, 3, 2, -1, 1, 2, 0, 1, 3, 1, 0, 0, 0][
-            idx
-          ];
+    const step = [5, 4, 3, 5, 2, 4, 3, 1, 4, 2, 5, -1, 1, 4, 3, 2, 1, 4, 2, 1, 3, 2, -1, 1, 2, 0, 1, 3, 1, 0, 0, 0][idx];
     examples.push({
       id,
       pos,
@@ -41,6 +39,7 @@ for (let r = 7; r >= 0; r--)
       voltage: step === 0 ? "" : step < 0 ? "1.20" : (5.71 + ((idx * 7) % 17) / 100).toFixed(2),
     });
   });
+const defaultExampleId = examples.find((s) => s.pos === "E4").id;
 let page = 0,
   filter = 0,
   query = "",

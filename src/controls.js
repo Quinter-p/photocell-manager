@@ -14,4 +14,4 @@ const picker = () =>
   )}</select>`;
 const hint = (t) => `<div class="hint">${icon("info")}${t}</div>`;
 const search = () =>
-  `<div class="search">${icon("search")}<input id="search" aria-label="搜索样片编号" autocomplete="off" placeholder="搜索片号，如 03-02" value="${safe(query)}">${ib("clear", "清空搜索", "x")}<div hidden class="results" id="results"></div></div>`;
+  `<div class="search">${icon("search")}<input id="search" aria-label="搜索样片编号" autocomplete="off" placeholder="搜索片号，如 ${defaultExampleId}" value="${safe(query)}">${ib("clear", "清空搜索", "x")}<div hidden class="results" id="results"></div></div>`;

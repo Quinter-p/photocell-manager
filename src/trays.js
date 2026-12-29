@@ -50,6 +50,26 @@ function validateTray(t) {
     ids.add(s.id);
   }
 }
+// 仅修正整套匹配原始位置、编号及示例数据的内置盘。新增档案和其他盘保持原样。
+function upgradeDemoNumbers(t) {
+  if (!t || t.date !== "") return;
+  const byPos = new Map(t.items.map((s) => [s.pos, s]));
+  const isLegacy = examples.every((example) => {
+    const old = byPos.get(example.pos);
+    return old && old.id === legacyExampleIds.get(example.pos) &&
+      old.step === example.step && old.sub === example.sub && old.voltage === example.voltage;
+  });
+  if (!isLegacy) return;
+  if (t.items.some((s) => !legacyExampleIds.has(s.pos) && s.n <= examples.length)) {
+    return "示例盘的新片号与手动建档冲突，已保留原编号。";
+  }
+  for (const example of examples) {
+    const old = byPos.get(example.pos);
+    if (t.selected === old.id) t.selected = example.id;
+    old.id = example.id;
+    old.n = example.n;
+  }
+}
 function loadTrays() {
   const first = {
     id: 1,
@@ -62,7 +82,7 @@ function loadTrays() {
       (p, i) => layout[Math.floor(i / layout[0].length)][i % layout[0].length] === " ",
     ),
     items: examples.slice(),
-    selected: "03-02",
+    selected: defaultExampleId,
   };
   let raw;
   try {
@@ -70,8 +90,10 @@ function loadTrays() {
     if (raw) {
       const { trays, active } = JSON.parse(raw);
       trays.forEach(validateTray);
-      if (trays.some((t) => t.id === active) && new Set(trays.map((t) => t.id)).size === trays.length)
-        return { trays, active, raw };
+      if (trays.some((t) => t.id === active) && new Set(trays.map((t) => t.id)).size === trays.length) {
+        const demoNotice = upgradeDemoNumbers(trays.find((t) => t.id === 1));
+        return { trays, active, raw, demoNotice };
+      }
       throw Error("盘号异常");
     }
   } catch {
