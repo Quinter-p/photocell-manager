@@ -87,7 +87,7 @@ function chip() {
  </g></svg>`;
 }
 function sampleBanner(s) {
-  return `<div class="sample">${chip()}<div class="row"><strong>${s.id}</strong>${tag(s)}</div><p>第 ${s.batch} 批　/　第 ${s.n} 片</p></div>`;
+  return `<div class="sample">${chip()}<div class="row"><strong>${s.id}</strong>${tag(s)}</div><p>取片批次 ${pad(s.batch)}　/　片号 ${pad(s.n)}</p></div>`;
 }
 function info() {
   const s = sample(),

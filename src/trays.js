@@ -32,7 +32,11 @@ function validateTray(t) {
   if (!free.size) throw Error("无可用位置");
   for (const s of t.items) {
     if (
-      ![s.batch, s.n].every((v) => Number.isInteger(v) && v >= 1 && v <= 99) ||
+      !Number.isInteger(s.batch) ||
+      s.batch < 1 ||
+      s.batch > 99 ||
+      !Number.isSafeInteger(s.n) ||
+      s.n < 1 ||
       s.id !== pad(s.batch) + "-" + pad(s.n) ||
       ids.has(s.id) ||
       !free.delete(s.pos) ||

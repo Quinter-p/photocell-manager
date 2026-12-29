@@ -45,7 +45,7 @@ function stageBody(s) {
       return section(
         "裸片信息",
         fields(
-          input("批次号", pad(s.batch), "read") +
+          input("取片批次", pad(s.batch), "read") +
             input("片号", pad(s.n), "read") +
             input("蓝膜位置", s.pos, "read") +
             input("开路电压 (V)", s.voltage, "number") +
@@ -123,6 +123,10 @@ function restore() {
     else if (draft.data.has(el.name)) el.value = draft.data.get(el.name);
   }
 }
+// samples 只包含当前盘。旧版可能在不同取片批次重复使用片号，按累计片数和最大号中较大的值续编。
+function nextSampleNumber() {
+  return Math.max(samples.length, ...samples.map((s) => s.n)) + 1;
+}
 function newSample(pos) {
   const free = freeSlots();
   if (!free.length) {
@@ -130,34 +134,39 @@ function newSample(pos) {
     return;
   }
   const b = filter || samples.at(-1)?.batch || 1;
-  const nextNumber = (batch) =>
-    Array.from({ length: 99 }, (_, i) => i + 1).find(
-      (n) => !samples.some((s) => s.batch === batch && s.n === n),
-    ) ?? "";
   show(
     "样片建档 · " + safe(tray.name),
     `<form id="create"><div class="fields">
- <label>批次号<input name="batch" type="number" min="1" max="99" value="${b}" required></label>
- <label>片号<input name="number" type="number" min="1" max="99" value="${nextNumber(b)}" required></label>
+ <label>取片批次<input name="batch" type="number" min="1" max="99" value="${b}" required></label>
+ <label>片号<input name="number" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" value="${nextSampleNumber()}" required></label>
  <label class="wide">蓝膜位置<select name="pos">${options(
    free.map((v) => [v, v]),
    pos || free[0],
  )}</select></label>
- <small class="wide" id="createMsg">片号在本盘内唯一。编号和位置保存在本机，测试表单仅暂存。</small></div></form>`,
+ <div class="wide">${hint('样片编号 <strong id="samplePreview" aria-live="polite"></strong>')}</div>
+ <small class="wide">每盘独立编号。更换取片批次只改变前缀，片号在本盘内连续递增，可手动调整。</small>
+ <small class="wide" id="createMsg" role="alert" hidden></small></div></form>`,
     btn("close", "取消") + '<button class="btn primary" form="create">建档并进入初筛</button>',
   );
   const fields = $("create").elements;
-  fields.batch.oninput = () => {
-    fields.number.value = nextNumber(+fields.batch.value);
-  };
+  function updatePreview() {
+    $("createMsg").hidden = true;
+    $("samplePreview").textContent = fields.batch.validity.valid && fields.number.validity.valid
+      ? pad(fields.batch.valueAsNumber) + "-" + pad(fields.number.valueAsNumber)
+      : "—";
+  }
+  fields.batch.oninput = fields.number.oninput = updatePreview;
+  updatePreview();
 }
 function create(form) {
   const data = new FormData(form),
     batch = +data.get("batch"),
     n = +data.get("number"),
     id = pad(batch) + "-" + pad(n);
-  if (samples.some((s) => s.id === id)) {
-    $("createMsg").textContent = "片号 " + id + " 已存在，请更换批次号或片号。";
+  const existing = samples.find((s) => s.n === n);
+  if (existing) {
+    $("createMsg").textContent = `片号 ${pad(n)} 已用于本盘的 ${existing.id}，建议使用 ${pad(nextSampleNumber())}。`;
+    $("createMsg").hidden = false;
     $("createMsg").style.color = "#bf392d";
     return;
   }
@@ -174,7 +183,7 @@ function help() {
  <p>在左侧「参数模板库」维护基板、激光器和散热结构。在工序页选择模板带入参数，也可将已填的固定参数存为模板。模板保存在本机，修改样片不会改写模板。</p>
  <p>点击蓝膜上的片号选片，或在搜索框输入 03-02。点击图例筛选批次，再点一次恢复全部。点击虚线空位可演示建档。</p>
  <p>从样片详情查看档案，点击各道工序试填表单。切换页面会暂存草稿，刷新或关闭只清空表单草稿。</p>
- <p>在蓝膜盘列表新建或设置盘，点选格位可排除缺角。同一片号可分属不同盘，按盘名、来料批号、取片批次或片号查找。</p>
+ <p>每个蓝膜盘独立编号，与来料批号无关。同一盘更换取片批次只改前缀，例如 01-03 之后可接 02-04。已有编号不变。</p>
  <p>盘和建档信息仅存于当前浏览器与文件路径，清除浏览器数据会丢失。示例盘排布参考项目的六批取片图。行列坐标、批内编号、读数、工序状态和档案均为演示示例，白色位置暂作空位使用。</p>
  ${hint("本版只演示界面流程，尚未连接数据库与测试设备。工序判定、效率计算、文件上传、绘图和报告导出均未接入。")}`,
     btn("close", "知道了", "btn primary"),
