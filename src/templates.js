@@ -5,7 +5,7 @@ const equipment = {
   board: {
     label: "基板",
     icon: "layers",
-    stage: "基板封装",
+    stage: "基板焊接",
     fields: [
       "基板型号",
       "基板材质",
@@ -21,14 +21,14 @@ const equipment = {
   laser: {
     label: "激光器",
     icon: "laser",
-    stage: "裸片效率测试和装配后复测",
+    stage: "焊后及完整封装后测试",
     fields: ["激光器编号", "波长 (nm)"],
     note: "功率档位选填，用逗号分隔。环境温度和各档读数按次记录。",
   },
   cooler: {
     label: "散热结构",
     icon: "fan",
-    stage: "散热结构封装",
+    stage: "后续封装与测试",
     fields: ["散热结构型号", "接头型号"],
     note: "默认复测条件选填，选用模板时保留手填的复测条件。",
   },
@@ -248,6 +248,7 @@ function removeTemplate(t) {
 function applyTemplate(t) {
   const form = $("draft");
   for (const k of equipment[t.kind].fields) form.elements.namedItem(k).value = t.values[k];
+  if (t.kind === "board") suggestMaterial();
   if (t.kind === "cooler") {
     const condition = form.elements.namedItem("复测条件");
     if (!condition.value.trim() || condition.dataset.preset === condition.value) {
@@ -285,6 +286,12 @@ function bindTemplateControls() {
       if (select.value === "new") {
         select.value = previous;
         editTemplate(kind);
+        return;
+      }
+      if (kind === "laser" && sample()?.trace?.cell && readPoints().some(({nominal,...p}) =>
+          Object.values(p).some((v) => v !== null))) {
+        select.value = previous;
+        notify("已有读数，请先保存本次测试，或核对并清空读数后再切换设备。");
         return;
       }
       previous = select.value;

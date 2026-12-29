@@ -44,13 +44,15 @@ const btn = (act, label, cls = "btn", i = "") =>
   `<button type="button" class="${cls}" data-act="${act}">${i ? icon(i) : ""}${label}</button>`;
 const ib = (act, label, i) =>
   `<button type="button" class="iconBtn" title="${label}" aria-label="${label}" data-act="${act}">${icon(i)}</button>`;
-const pages = ["蓝膜总览", "样片档案", "裸片初筛", "基板封装", "裸片效率测试", "散热结构封装", "单片报告"];
+const pages = ["蓝膜总览", "样片档案", "裸片初筛", "基板焊接", "焊后测试", "后续封装与测试", "单片报告"];
 const icons = ["grid", "folder", "scope", "layers", "chart", "fan", "file"];
 const stages = pages.slice(2);
 const LIST = pages.push("蓝膜盘列表") - 1;
 icons.push("trays");
 const LIBRARY = pages.push("参数模板库") - 1;
 icons.push("library");
+const TRACE = pages.push("实物追溯") - 1;
+icons.push("disk");
 const pad = (n) => String(n).padStart(2, "0");
 const colors = [
   "#4266cb",
