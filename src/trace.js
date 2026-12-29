@@ -19,8 +19,9 @@ const traceState = (s) => {
   const x = s.trace;
   if (!x && s.step > 0) return "演示记录";
   if (x?.loss) return "取片损耗";
-  if (x?.assembly) return x.tests.some((m) => m.stage === "assembled") ? "封装后已测" : "封装后待测";
-  if (x?.cell) return x.tests.length ? "焊后已测" : "已焊接";
+  if (x?.tests?.some(m=>m.open)) return "测试中";
+  if (x?.assembly) return x.tests.some((m) => !m.voided && m.stage === "assembled") ? "封装后已测" : "封装后待测";
+  if (x?.cell) return x.tests.some(m=>!m.voided) ? "焊后已测" : "已焊接";
   if (x?.batch) return "待焊接";
   return s.step < 0 ? "初筛异常" : "未取片";
 };
@@ -94,7 +95,7 @@ function validateTraceStore(trays) {
   }
 }
 // 先在副本中完成所有校验，再单次保存。写入失败时不显示已发号或已绑定。
-function writeTrace(update, message, withSample = true) {
+async function writeTrace(update, message, withSample = true) {
   ensure(!store.warning, store.warning);
   const trays = structuredClone(store.trays);
   const t = trays.find((v) => v.id === tray.id), s = t.items.find((v) => v.id === current);
@@ -107,6 +108,12 @@ function writeTrace(update, message, withSample = true) {
   t.selected = s?.id || "";
   validateTray(t);
   validateTraceStore(trays);
+  if (window.hub) {
+    await window.hub.saveTray(tray,t,s?.pos);
+    modal.close();
+    notify(message);
+    return;
+  }
   ensure(localStorage.getItem(trayKey) === store.raw, "记录已在其他窗口修改，请先记录输入并刷新");
   const raw = JSON.stringify({ trays, active: t.id });
   localStorage.setItem(trayKey, raw);
@@ -131,7 +138,7 @@ function readPoints() {
   const after = page === 5;
   return Array.from($("testRows").rows, (row) => {
     const [nominal, ...values] = Array.from(row.querySelectorAll("input"), (el) => el.value === "" ? null : el.valueAsNumber);
-    const [voc, vmpp, impp, output, input, drive] = after ? [null, null, null, ...values] : values;
+    const [voc, vmpp, impp, output, input, drive] = after ? [null, values[3], null, ...values.slice(0,3)] : values;
     return { nominal, input, output, drive, voc, vmpp, impp };
   });
 }
@@ -177,9 +184,9 @@ function prepareBoards() {
      <label>预留数量<input name="qty" type="number" required min="1" max="256" value="1"></label>
      <div class="wide" id="boardRange"></div>
      <small class="wide">只预留基板号，不指定光电池。取片时再选对应格位和基板。</small>`,
-    "预留基板号", (fd) => {
+    "预留基板号", async (fd) => {
       const qty = +fd.get("qty");
-      writeTrace((t) => {
+      await writeTrace((t) => {
         for (let i = 0; i < qty; i++) allocate(t,fd.get("material"),first + i);
       }, "已预留 " + qty + " 个基板号", false);
       if ($("allocation") && !sample().n) {
@@ -227,6 +234,8 @@ function tracePanel(s) {
     }
   }
   if (page === 3 && x?.cell) controls = btn("page:5", x.assembly ? "查看后续封装" : "直接进入后续封装");
+  if (window.hub && x?.tests.some(m=>m.open) && (page===4 || page===5))
+    controls='<a class="btn primary" href="/?cell='+encodeURIComponent(x.cell.id)+'">在现场记录中续测</a>';
   if (numberMismatch(tray,s)) controls = "历史记录保留原样，请核对实物后再继续。";
   if (page === 2 && tray.code && !x?.batch)
     controls = btn("screen","保存初筛","btn primary") + (s.step >= 0 ? btn("page:3","前往取片与焊接") : "");
@@ -293,9 +302,9 @@ function bindTraceControls() {
 function traceDialog(title, body, action, submit) {
   show(title, `<form id="traceForm" class="fields">${body}<p class="wide tplError" role="alert" id="traceMessage"></p></form>`,
     btn("close","取消") + `<button class="btn primary" form="traceForm">${action}</button>`);
-  $("traceForm").onsubmit = (e) => {
+  $("traceForm").onsubmit = async (e) => {
     e.preventDefault();
-    try { submit(new FormData(e.target)); }
+    try { await submit(new FormData(e.target)); }
     catch (err) { $("traceMessage").textContent = err.message; }
   };
 }
@@ -325,7 +334,7 @@ function pickDialog(s) {
       const no = +data.get("batch"), id = data.get("batchId");
       const record = prior || (id ? choices.get(id).b : { id:uuid(), no, name:data.get("note").trim() || "第 " + no + " 批" });
       ensure(record.no === no && (!s.batch || s.batch === no), "批次不符");
-      writeTrace((t,item,x) => {
+      return writeTrace((t,item,x) => {
         ensure(!x.allocation && !x.cell && !x.loss && item.step >= 0, "已取片或初筛异常");
         const a = chosen ? availableFor(t,item).find((v) => v.id === chosen) : allocate(t,material,serial);
         ensure(a && a.serial === serial && a.material === material && (!item.n || item.n === a.serial), "基板号不匹配");
@@ -382,7 +391,7 @@ function traceAction(act) {
       '<label class="wide">原因（保留历史，不可撤销）<input required name="reason" maxlength="200"></label>',"确认登记",(fd) => {
         const reason = fd.get("reason").trim();
         ensure(reason,"请填写原因");
-        writeTrace((t, item, r) => {
+        return writeTrace((t, item, r) => {
           if (lost) {
             ensure(r.batch && !r.cell, "仅可登记待焊裸片的损耗");
             r.loss = { at:stamp(),reason };
@@ -425,19 +434,26 @@ function traceAction(act) {
   }
   if (act === "measure") {
     const laser = snapshot("laser",data);
+    const preset=currentLaser();
+    if (preset?.calibration) {
+      laser["标定版本"]=preset.name+" · r"+preset.rev;
+      laser["预设档位"]=preset.powers;
+      laser["标定表"]=preset.calibration;
+    }
     ensure(x?.cell && (page === 5) === !!x.assembly,"请检查工序阶段");
     ensure(laser["激光器编号"] && +laser["波长 (nm)"] > 0,"请填写激光器编号及正波长");
-    const points = readPoints().filter(({nominal,...p}) => Object.values(p).some((v) => v !== null));
+    const points = readPoints().filter(p=>[p.output,p.voc,p.vmpp,p.impp].some(v=>v!=null));
     ensure(points.length && points.every((p) => p.nominal > 0 && p.input >= 0 && p.output >= 0 &&
       [p.output,p.voc,p.vmpp,p.impp].some((v) => v != null)), "请填写正的名义档及至少一个电测值，光功率和最大输出不可为负。");
     const stage = page === 5 ? "assembled" : "welded";
     return traceDialog("保存第 " + (x.tests.length + 1) + " 次测试",
-      `<p class="wide">${safe(x.cell.code)} · ${page === 5 ? "完整封装后" : "焊后"} · ${points.length} 个测点<br>将保存独立记录，并清空本次测点读数。</p>`,"确认保存",() => {
-        writeTrace((t,item,r) => {
+      `<p class="wide">${safe(x.cell.code)} · ${page === 5 ? "完整封装后" : "焊后"} · ${points.length} 个测点<br>将保存独立记录，并清空本次测点读数。</p>`,"确认保存",async () => {
+        await writeTrace((t,item,r) => {
           r.tests.push({ id:uuid(), visit:r.tests.length + 1, at:stamp(), stage, laser, points });
           item.step = stage === "welded" ? 3 : 4;
         },"测试已保存，可在追溯记录中查看");
         for (const row of $("testRows").rows) for (const el of [...row.querySelectorAll("input")].slice(1)) el.value = "";
+        if (preset?.calibration) for (const row of $("testRows").rows) calibratedRow(row,preset);
         showEfficiency();
         saveDraft();
       });
@@ -490,13 +506,13 @@ function tracePage() {
 function timeline(t, s) {
   const x = s.trace, entries = [];
   const add = (at,title,body) => entries.push({at,title,body});
-  const params = (o) => Object.entries(o).filter(([k,v]) => v && k !== "template").map(([k,v]) => safe(k) + "　" + safe(v)).join(" · ");
+  const params = (o) => Object.entries(o).filter(([k,v]) => v && k !== "template" && k !== "标定表").map(([k,v]) => safe(k) + "　" + safe(v)).join(" · ");
   for (const c of x?.checks || []) add(c.at,"初筛 · " + c.result, `${c.light ?? "—"} W　${c.voc} V　${safe(c.note)}`);
   if (x?.batch) add(x.pickedAt,"已取片",safe(x.batch.name) + " · " + safe(x.batch.id.slice(0,8)) + "　" + safe(boardCode(t,s) || "待核实基板"));
   if (x?.loss) add(x.loss.at,"取片损耗",safe(x.loss.reason));
   if (x?.cell) add(x.cell.at,"基板焊接",params(x.cell.board));
   if (x?.assembly) add(x.assembly.at,"后续封装",params(x.assembly.cooler));
-  for (const m of x?.tests || []) add(m.at,(m.stage === "assembled" ? "完整封装后" : "焊后") + " · 第 " + m.visit + " 次测试",
+  for (const m of x?.tests || []) add(m.at,(m.stage === "assembled" ? "完整封装后" : "焊后") + " · 第 " + m.visit + " 次测试" + (m.voided?"（已作废）":m.open?"（进行中）":""),
     params(m.laser) + '<div class="scroll"><table><thead><tr><th>名义 W</th><th>入射 W</th><th>输出 W</th><th>效率</th><th>驱动 A</th><th>Voc V</th><th>Vmpp V</th><th>Impp A</th></tr></thead><tbody>' +
     m.points.map((p) => "<tr>" + [p.nominal,p.input,p.output,efficiency(p),p.drive,p.voc,p.vmpp,p.impp].map((v) => "<td>" + safe(v ?? "—") + "</td>").join("") + "</tr>").join("") + "</tbody></table></div>");
   show("实物追溯 · " + safe(x?.cell?.code || s.id),
@@ -505,6 +521,8 @@ function timeline(t, s) {
     btn("findTray:" + t.id + ":" + s.id,"定位蓝膜") + btn("resume:" + t.id + ":" + s.id,"打开工序","btn primary"));
 }
 function exportTray(t) {
+  if (window.hub && t.items.some(s=>s.trace?.tests.some(m=>m.open || m.voided)))
+    return show("请改用本机备份","旧版交接文件无法表示未完成或已作废的测试，请到现场记录页导出本机备份。");
   if (t.items.some((s) => numberMismatch(t,s))) return show("暂停交接", "历史片号与基板号不符，请先核实实物。");
   const data = { format:"photocell-tray-1", exported:stamp(), tray:t };
   const a = document.createElement("a");
@@ -584,7 +602,7 @@ function traceCommand(act,v,i) {
   } else if (act === "handoff") exportTray(t);
   else if (act === "receive") $("transfer").click();
   else if (["screen","pickDie","voidNumber","loss","weld","assemble","measure"].includes(act)) {
-    try { traceAction(act); }
+    try { Promise.resolve(traceAction(act)).catch(err=>notify(err.message)); }
     catch (err) {
       $("traceError").textContent = err.message;
       $("traceError").scrollIntoView({block:"center"});

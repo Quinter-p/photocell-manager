@@ -92,6 +92,7 @@ function upgradeDemoNumbers(t) {
   if (selected) t.selected = selected.id;
 }
 function loadTrays() {
+  if (globalThis.document?.body.dataset.workshop) return {trays:[{id:0,items:[]}],active:0};
   const first = {
     id: 1,
     name: "蓝膜盘 01",
@@ -133,11 +134,12 @@ const store = loadTrays();
 let tray = store.trays.find((t) => t.id === store.active);
 let samples = tray.items;
 let current = samples.find((s) => s.id === tray.selected)?.id || samples[0]?.id || "";
-const draftKey = () => [tray.id, sample()?.pos || current, page].join(":");
+const draftKey = () => [window.hub ? tray.traceId : tray.id, sample()?.pos || current, page].join(":");
 
 function persistTrays() {
   if (store.warning) return;
   tray.selected = current;
+  if (window.hub) return window.hub.remember();
   try {
     if (localStorage.getItem(trayKey) !== store.raw) {
       store.warning = "另一窗口已更新盘列表。当前更改未保存，请先记录改动，再刷新。";
@@ -224,7 +226,7 @@ function emptyTray() {
 // 编辑器只改变副本，保存前验证已占位置仍在新范围内。
 function trayEditor(id) {
   const source = store.trays.find((t) => t.id === id);
-  const nextId = Math.max(...store.trays.map((t) => t.id)) + 1;
+  const nextId = Math.max(0,...store.trays.map((t) => t.id)) + 1;
   const t = source || {
     id: nextId,
     name: "蓝膜盘 " + pad(nextId),
@@ -306,7 +308,7 @@ function trayEditor(id) {
       .querySelector('[data-pos="' + p + '"]')
       .focus({ preventScroll: true });
   };
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     const geometry = preview();
     if (!geometry) return;
@@ -317,6 +319,17 @@ function trayEditor(id) {
     if ((fields.month.value || fields.disk.value) && !code) return error("请填写正确的年月和盘序，如 2612 和 1。");
     if (code && store.trays.some((x) => x !== source && x.code === code)) return error("盘号已使用，请换一个盘序。");
     if (t.traceId && (code !== t.code || t.lot !== fields.lot.value.trim())) return error("该盘已锁定来源信息。");
+    if (window.hub) {
+      if (!code) return error("共享盘需要填写来料年月和当月盘序。");
+      const next={...t,...geometry,name,lot:fields.lot.value.trim(),code,
+        traceId:t.traceId || uuid(),allocations:t.allocations || []};
+      try {
+        await window.hub.saveTray(source,next);
+        go(source && page===LIST?LIST:0,current,false);
+        notify("蓝膜盘已保存");
+      } catch (err) { error(err.message); }
+      return;
+    }
     Object.assign(t, geometry, { name, lot: fields.lot.value.trim(), code });
     if (!source) store.trays.push(t);
     if (source && page === LIST) {

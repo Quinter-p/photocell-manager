@@ -1838,3 +1838,34 @@ dialog:has(#templateForm) {
 .traceLog h3 { margin: 4px 0; }
 .traceLog th, .traceLog td { padding: 8px; }
 .efficiency { color: var(--blue); font-weight: 600; }
+
+/* 共享工作区的状态及互跳入口。离线独立版沿用原布局。 */
+body[data-workshop] header a.btn {
+  display:inline-flex;
+  align-items:center;
+  text-decoration:none;
+}
+body[data-workshop] #pairDevice, body[data-workshop] #syncStatus {
+  max-width: 200px;
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+@media (max-width: 760px) {
+  body[data-workshop] header .row > :not(#menu) {display:none;}
+  body[data-workshop] header .tools {min-width:0;}
+  body[data-workshop] #syncStatus {max-width:34vw;}
+  body[data-workshop] #pairDevice {max-width:19vw;}
+  body[data-workshop] header .btn {padding:0 8px;font-size:12px;min-width:0;}
+  body[data-workshop] header a.btn {flex-shrink:0;}
+}
+
+#templateForm textarea[name="calibration"] {
+  width:100%;
+  min-height:112px;
+  font:15px/1.55 Consolas,monospace;
+  tab-size:10;
+  resize:vertical;
+  white-space:pre;
+}
