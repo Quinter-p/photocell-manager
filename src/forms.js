@@ -57,33 +57,22 @@ function stageBody(s) {
       );
     case 3:
       return (
-        section(
+        equipmentSection(
+          "board",
           "基板与焊接参数",
-          fields(
-            input("基板型号") +
-              input("基板材质", s.sub === "—" ? "" : s.sub) +
-              input("基板尺寸 (mm)") +
-              input("板厚 (mm)", "", "number") +
-              input("铜厚 (μm)", "", "number") +
-              input("焊料成分") +
-              input("键合线材质") +
-              input("键合线根数", "", "number") +
-              input("焊层空洞率 (%)", "", "number"),
-          ),
+          { 基板材质: s.sub === "—" ? "" : s.sub },
+          input("焊层空洞率 (%)", "", "number"),
         ) + section("工艺附件", fields(upload("回流焊温度–时间曲线") + upload("X 射线检测图")))
       );
     case 4:
       return (
-        section(
-          "测试条件",
-          fields(
-            input("激光器编号") + input("波长 (nm)", "1550", "number") + input("环境温度 (°C)", "", "number"),
-          ),
-        ) + testTable(false)
+        equipmentSection("laser", "测试条件", { "波长 (nm)": "1550" }, input("环境温度 (°C)", "", "number")) +
+        testTable(false)
       );
     case 5:
       return (
-        section("散热装配", fields(input("散热结构型号") + input("接头型号") + input("复测条件"))) +
+        equipmentSection("cooler", "散热装配", {}, input("复测条件")) +
+        equipmentSection("laser", "复测激光器", { "波长 (nm)": "1550" }) +
         testTable(true)
       );
     case 6:
@@ -106,17 +95,29 @@ function formPage() {
 function saveDraft() {
   const form = $("draft");
   if (!form) return;
-  drafts.set(draftKey(), { data: new FormData(form), rows: $("testRows")?.rows.length || 0 });
+  const initialPowers = Array.from(
+    form.querySelectorAll("#testRows tr"),
+    (row) => row.querySelector("input").defaultValue,
+  );
+  drafts.set(draftKey(), {
+    data: new FormData(form),
+    initialPowers,
+    conditionPreset: form.elements.namedItem("复测条件")?.dataset.preset,
+  });
 }
-function addRow() {
+function addRow(power = "") {
   const t = $("testRows"),
     cols = Array.from(t.closest("table").querySelectorAll("th"), (th) => th.textContent);
-  t.insertAdjacentHTML("beforeend", testRow(cols, t.rows.length, "", page === 5));
+  t.insertAdjacentHTML("beforeend", testRow(cols, t.rows.length, power, page === 5));
 }
 function restore() {
   const draft = drafts.get(draftKey());
   if (!draft || !$("draft")) return;
-  if ($("testRows")) while ($("testRows").rows.length < draft.rows) addRow();
+  if ($("testRows")) {
+    $("testRows").replaceChildren();
+    draft.initialPowers.forEach((power) => addRow(power));
+  }
+  if (draft.conditionPreset) $("draft").elements.namedItem("复测条件").dataset.preset = draft.conditionPreset;
   for (const el of $("draft").elements) {
     if (el.type === "checkbox") el.checked = draft.data.has(el.name);
     else if (draft.data.has(el.name)) el.value = draft.data.get(el.name);
@@ -169,7 +170,8 @@ function create(form) {
 function help() {
   show(
     "使用说明",
-    `<h3>光电池封装与测试管理系统　V0.2</h3>
+    `<h3>光电池封装与测试管理系统　V0.3</h3>
+ <p>在左侧「参数模板库」维护基板、激光器和散热结构。在工序页选择模板带入参数，也可将已填的固定参数存为模板。模板保存在本机，修改样片不会改写模板。</p>
  <p>点击蓝膜上的片号选片，或在搜索框输入 03-02。点击图例筛选批次，再点一次恢复全部。点击虚线空位可演示建档。</p>
  <p>从样片详情查看档案，点击各道工序试填表单。切换页面会暂存草稿，刷新或关闭只清空表单草稿。</p>
  <p>在蓝膜盘列表新建或设置盘，点选格位可排除缺角。同一片号可分属不同盘，按盘名、来料批号、取片批次或片号查找。</p>

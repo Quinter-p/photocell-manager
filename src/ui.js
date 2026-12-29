@@ -2,6 +2,11 @@
 // 离线界面的通用组件。
 const $ = (id) => document.getElementById(id);
 const paths = {
+  library: "M4 3h12l4 4v14H4zM15 3v5h5M8 12h8m-8 4h5",
+  laser: "m3 9 4-4 9 9-4 4zM14 16l6 6M17 10l3-2m-2 5h4M10 19l-2 3",
+  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
+  edit: "m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4",
+  trash: "M3 6h18m-16 0 1 15h12l1-15M9 6V3h6v3M10 10v7m4-7v7",
   trays: "M3 5h18M3 12h18M3 19h18M7 3v4M7 10v4M7 17v4",
   disk: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 8h8v8H8zM12 8v8M8 12h8",
   sliders: "M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11M8 4h4v4H8zM14 10h4v4h-4zM6 16h4v4H6z",
@@ -44,6 +49,8 @@ const icons = ["grid", "folder", "scope", "layers", "chart", "fan", "file"];
 const stages = pages.slice(2);
 const LIST = pages.push("蓝膜盘列表") - 1;
 icons.push("trays");
+const LIBRARY = pages.push("参数模板库") - 1;
+icons.push("library");
 const pad = (n) => String(n).padStart(2, "0");
 const colors = [
   "#4266cb",

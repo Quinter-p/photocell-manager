@@ -18,43 +18,55 @@ function notify(msg) {
   timer = setTimeout(() => ($("notice").hidden = true), 3000);
 }
 function render() {
-  const group = page < 2 || page === LIST ? "样片管理" : page === 6 ? "报告管理" : "封装与测试";
-  $("nav").innerHTML = [0, LIST, 1, 2, 3, 4, 5, 6]
+  const group =
+    page === LIBRARY
+      ? "基础资料"
+      : page < 2 || page === LIST
+        ? "样片管理"
+        : page === 6
+          ? "报告管理"
+          : "封装与测试";
+  $("nav").innerHTML = [0, LIST, 1, LIBRARY, 2, 3, 4, 5, 6]
     .map(
       (i) =>
-        ([0, 2, 6].includes(i)
-          ? `<div class="navLabel">${i === 0 ? "样片管理" : i === 2 ? "封装与测试" : "报告管理"}</div>`
+        ([0, LIBRARY, 2, 6].includes(i)
+          ? `<div class="navLabel">${i === LIBRARY ? "基础资料" : i === 0 ? "样片管理" : i === 2 ? "封装与测试" : "报告管理"}</div>`
           : "") +
         `<button title="${pages[i]}" aria-label="${pages[i]}" data-act="page:${i}" ${page === i ? 'class="active" aria-current="page"' : ""}>${icon(icons[i])}<span>${pages[i]}</span></button>`,
     )
     .join("");
   $("foot").innerHTML =
-    `<button title="使用说明" aria-label="使用说明" data-act="help">${icon("help")}<span>使用说明</span><small>V0.2</small></button>`;
+    `<button title="使用说明" aria-label="使用说明" data-act="help">${icon("help")}<span>使用说明</span><small>V0.3</small></button>`;
   $("toolbar").innerHTML =
     `<div class="row"><button class="iconBtn" id="menu" aria-label="切换侧栏" data-act="menu">${icon("menu")}</button><span class="muted crumb">${group}</span><span class="crumb">${icon("next")}</span><b>${pages[page]}</b></div><div class="tools"><button class="tag demo" data-act="help" title="示例数据，点击查看说明">演示模式</button><span class="line"></span>${ib("full", "切换全屏", document.fullscreenElement ? "shrink" : "expand")}</div>`;
   const actions =
-    page === LIST
-      ? `<div class="search">${icon("search")}<input id="traySearch" value="${safe(query)}" placeholder="搜盘名、批号或片号" aria-label="查找蓝膜盘">${ib("resetTraySearch", "清空搜索", "x")}</div>` +
-        btn("addTray", "新建蓝膜盘", "btn primary", "plus")
-      : page < 2
-        ? search() + btn("new", "样片建档", "btn primary", "plus")
-        : (samples.length ? picker() : "") + btn("locate:" + current, "返回蓝膜", "btn", "back");
+    page === LIBRARY
+      ? templateActions()
+      : page === LIST
+        ? `<div class="search">${icon("search")}<input id="traySearch" value="${safe(query)}" placeholder="搜盘名、批号或片号" aria-label="查找蓝膜盘">${ib("resetTraySearch", "清空搜索", "x")}</div>` +
+          btn("addTray", "新建蓝膜盘", "btn primary", "plus")
+        : page < 2
+          ? search() + btn("new", "样片建档", "btn primary", "plus")
+          : (samples.length ? picker() : "") + btn("locate:" + current, "返回蓝膜", "btn", "back");
   const content =
-    page === LIST
-      ? trayList()
-      : page === 0
-        ? `<div class="board">${mapPanel()}${samples.length ? info() : emptyTray()}</div>`
-        : page === 1
-          ? archive()
-          : samples.length
-            ? formPage()
-            : emptyTray();
+    page === LIBRARY
+      ? templateLibrary()
+      : page === LIST
+        ? trayList()
+        : page === 0
+          ? `<div class="board">${mapPanel()}${samples.length ? info() : emptyTray()}</div>`
+          : page === 1
+            ? archive()
+            : samples.length
+              ? formPage()
+              : emptyTray();
   $("main").innerHTML =
     (store.warning ? `<div class="hint bad">${store.warning}</div>` : "") +
-    `<div class="title"><div class="row"><h1>${pages[page]}</h1>${page === LIST ? "" : trayPicker()}</div><div class="tools">${actions}</div></div>` +
+    `<div class="title"><div class="row"><h1>${pages[page]}</h1>${page === LIST || page === LIBRARY ? "" : trayPicker()}</div><div class="tools">${actions}</div></div>` +
     content;
   document.body.classList.toggle("zoom", zoom);
   restore();
+  bindTemplateControls();
 }
 function go(to, id = current, save = true) {
   if (save) saveDraft();
@@ -140,6 +152,14 @@ document.addEventListener("click", (e) => {
   if (!control) return;
   const [act, v, i] = control.dataset.act.split(":");
   switch (act) {
+    case "templateTab":
+    case "newTemplate":
+    case "captureTemplate":
+    case "editTemplate":
+    case "copyTemplate":
+    case "removeTemplate":
+      templateCommand(act, v);
+      break;
     case "addTray":
       trayEditor();
       break;
