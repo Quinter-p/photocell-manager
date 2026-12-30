@@ -37,8 +37,9 @@ export function workshopData(view, ids = new Map()) {
         const points=all("point").filter(p=>p.test===m.id).sort((a,b)=>a.no-b.no)
           .map(({nominal,input,output,drive,voc,vmpp,impp})=>({nominal,input:input??null,output:output??null,
             drive:drive??null,voc:voc??null,vmpp:vmpp??null,impp:impp??null}));
+        const finish=get("finish",m.id);
         return {id:m.id,visit:m.visit,stage:m.stage,at:m.at,laser:m.laser,points,
-          open:!get("finish",m.id),voided:!!get("testStatus",m.id)?.voided};
+          finishedAt:finish?.at,open:!finish,voided:!!get("testStatus",m.id)?.voided};
       });
       s.step=a?4:x.tests.some(m=>!m.voided && !m.open)?3:2;
       s.sub=cell.model["基板材质"] || board.material;

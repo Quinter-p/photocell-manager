@@ -159,7 +159,7 @@ function validate(r, get, list, prior) {
 }
 
 // 只读接收 V0.3.1 的非演示交接文件。盘名、选中项和界面顺序不决定实物身份。
-export function fromTray(file) {
+export function fromTray(file, existing) {
   const t = file?.tray;
   check(file?.format === "photocell-tray-1" && t?.date && validId(t.traceId)
     && Array.isArray(t.items) && Array.isArray(t.allocations), "请使用 V0.3.1 非演示盘的交接文件");
@@ -209,7 +209,9 @@ export function fromTray(file) {
       if (m.stage === "assembled") assemble();
       add("test",m.id,m.at,{cell:c.id,stage:m.stage,visit:m.visit,laser:m.laser});
       m.points.forEach((p,i) => add("point",m.id+"."+(i+1),m.at,{...p,test:m.id,no:i+1}));
-      add("finish",m.id,m.at,{});
+      // 旧文件没有结束时刻。已有测次保留原值，首次导入才沿用旧版的开始时刻。
+      const ended=m.finishedAt ?? existing?.get("finish:"+m.id)?.row.at ?? m.at;
+      add("finish",m.id,ended,{});
     }
     assemble();
   }
@@ -221,7 +223,7 @@ export function plan(state, op) {
   check(validId(op.id), "操作 ID 无效");
   const importing = op.file != null;
   check(!(importing && (op.rows || op.base)), "操作内容混用");
-  const rows = importing ? fromTray(op.file) : op.rows;
+  const rows = importing ? fromTray(op.file,state) : op.rows;
   check(Array.isArray(rows) && rows.length > 0, "没有可保存的记录");
   const next = new Map(state), delta = [], changed = new Set();
   const get = (kind,id) => next.get(kind + ":" + id)?.row;

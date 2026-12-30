@@ -91,6 +91,68 @@ try {
   const data=await (await fetch(url+"api/v1/sync",{method:"POST",headers:{"content-type":"application/json"},body:"{}"})).json();
   assert.equal(data.rows.filter(x=>x.row.kind==="board").length,2);
   assert.equal(data.rows.filter(x=>x.row.kind==="point").length,3);
+  // 单独一盘，只改变封装阶段，两端均无进行中的测次。
+  const second=fixture(), id=second.tray.items[0].trace.cell.id;
+  second.tray.code="TR-2612-02";
+  second.tray.items[0].trace.cell.code="PC-2612-02-Al-001";
+  await load(second);
+  await phone.click("#sync");
+  for (const page of [pc,phone]) {
+    await page.selectOption("#cells",id);
+    await wait(page,"stage","焊后测试");
+  }
+  async function enter(laser,wave) {
+    for (const [key,value] of Object.entries({laser,wave,nominal:"10",input:"9.95",output:"3.70"}))
+      await phone.fill("#"+key,value);
+  }
+  await enter("A","1550");
+  await pc.fill("#cooler","C2");
+  await pc.click("#assembly button");
+  await wait(pc,"stage","完整封装后");
+  await wait(pc,"link","已同步");
+  await phone.click("#sync");
+  await wait(phone,"identity","C2");
+  for (const reload of [false,true]) {
+    if (reload) { await phone.reload(); await wait(phone,"identity","C2"); }
+    assert.equal(await phone.isDisabled("#save"),true);
+    assert.match(await phone.innerText("#draftHint"),/阶段.*核对/);
+    assert.equal(await phone.inputValue("#output"),"3.70");
+    await phone.evaluate(()=>document.querySelector("#reading").requestSubmit());
+    assert.match(await phone.innerText("#warning"),/核对/);
+    assert.match(await phone.innerText("#counts"),/3 个测点/);
+  }
+  await phone.click("#clearPoint");
+  assert.equal(await phone.inputValue("#output"),"");
+  // 另一端在两次同步间完成整次测试，封装阶段不变，前后都没有进行中测次。
+  await desktop.setOffline(true);
+  for (const [key,value] of Object.entries({laser:"C",wave:"1064",nominal:"4",output:"0"}))
+    await pc.fill("#"+key,value);
+  for (const [laser,wave,visit] of [["A","1550",1],["B","808",2]]) {
+    await enter(laser,wave);
+    await phone.click("#save");
+    await wait(phone,"number","已存 1 档");
+    await phone.click("#finish");
+    await wait(phone,"number","第 "+(visit+1)+" 次");
+  }
+  for (const button of ["cancel","save"]) {
+    await phone.getByRole("button",{name:"更正",exact:true}).last().click();
+    assert.equal(await phone.inputValue("#laser"),"A");
+    if (button==="save") await phone.fill("#output","3.8");
+    await phone.click("#"+button);
+    await wait(phone,"save","保存本档");
+    assert.equal(await phone.inputValue("#laser"),"B");
+    assert.equal(await phone.inputValue("#wave"),"808");
+  }
+  await wait(phone,"status","待传 0 · 待核对 0");
+  await desktop.setOffline(false);
+  await pc.click("#sync");
+  await wait(pc,"results","38.19%");
+  assert.equal(await pc.isDisabled("#save"),true);
+  assert.equal(await pc.inputValue("#output"),"0");
+  assert.equal(await pc.inputValue("#laser"),"C");
+  await pc.click("#clearPoint");
+  assert.equal(await pc.isEnabled("#save"),true);
+  console.log("PASS stale draft after assembly, reload and new visits, manual laser after cancel and correction");
   assert.deepEqual(errors,[]);
   console.log("PASS Edge 1280x720 + 390x844, offline restart, 3 points, correction, same tray 002, reconnect");
 } finally {

@@ -141,6 +141,10 @@ try {
   await pc.locator('[data-act^="timeline:"]').first().click();
   await pc.locator("#modal").filter({hasText:"37.19%"}).waitFor();
   await act("close");
+  const download=pc.waitForEvent("download");
+  await pc.locator('[data-act^="handoff:"]').first().click();
+  await phone.setInputFiles("#file",await (await download).path());
+  await phone.locator("#message").filter({hasText:"没有重复写入"}).waitFor();
   await phone.getByRole("button",{name:"更正",exact:true}).click();
   await phone.fill("#output","3.8");await phone.click("#save");
   await phone.locator("#results").filter({hasText:"38.19%"}).waitFor();
@@ -231,6 +235,21 @@ try {
   const saved=await query({kind:"tests",cellId:cell.cell_id});
   assert.deepEqual(saved.map(p=>p.nominal_w),[10,2,2,4,2,10]);
   assert.equal(saved.at(-2).output_w,0.72);
+  // 进入历史更正前选好模板，退出后仍可按该模板选档。
+  await phone.selectOption("#preset",choice);
+  for (const action of ["cancel","save"]) {
+    await phone.getByRole("button",{name:"更正",exact:true}).last().click();
+    if (action==="save") await phone.fill("#output","3.79");
+    await phone.click("#"+action);
+    await phone.locator("#save").filter({hasText:"保存本档"}).waitFor();
+    assert.equal(await phone.inputValue("#preset"),choice);
+    assert.equal(await phone.inputValue("#laser"),"L1");
+    assert.equal(await phone.inputValue("#wave"),"1550");
+    await phone.selectOption("#quick","4");
+    assert.equal(await phone.inputValue("#drive"),"1.55");
+    await phone.click("#clearPoint");
+  }
+  console.log("PASS tray roundtrip, calibration after cancel and correction");
   console.log("PASS advance, reload, early finish, manual mode, skip measured, last and correction");
   for (const path of ["index.html","dist/光电池管理系统.html"]) {
     assert.ok(existsSync(path));

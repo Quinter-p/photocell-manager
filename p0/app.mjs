@@ -8,7 +8,7 @@ const pointFields = ["nominal","input","output","vmpp","drive"];
 const number = id => $(id).value === "" ? null : $(id).valueAsNumber;
 const updateEff = () => txt("eff",efficiency({input:number("input"),output:number("output")}));
 let local, state, view, cell, active, edit, saving = false, busy = false, rerun = false, dirty = false;
-let selectedTemplate=null, suggestedContext=null;
+let selectedTemplate=null, suggestedContext=null, draftOrigin=null, beforeEdit=null;
 const records = kind => Array.from(view.values(),v=>v.row).filter(r=>r.kind===kind);
 const find = (kind,id) => view.get(kind+":"+id)?.row;
 const points = id => records("point").filter(p=>p.test===id).sort((a,b)=>a.no-b.no);
@@ -22,22 +22,34 @@ function action(fn) {
 }
 // 未提交的新读数仅在此浏览器保留。换片、换测次、完成封装后均不可套用旧草稿。
 function draftKey() { return "pc-point-"+cell.id; }
-function contextId() {
-  return JSON.stringify([active?.id, !!find("assembly",cell.id),
-    records("test").filter(t=>t.cell===cell.id).length,active?points(active.id).length:0]);
+// 沿用旧草稿的格式，实物 ID 由草稿键标识。在首次填档时固定，后续同步不能改写来源。
+function contextId(source=view,id=cell.id) {
+  const rows=Array.from(source.values(),v=>v.row);
+  const tests=rows.filter(t=>t.kind==="test" && t.cell===id);
+  const current=tests.find(t=>!source.has("finish:"+t.id));
+  return JSON.stringify([current?.id,source.has("assembly:"+id),tests.length,
+    current ? rows.filter(r=>r.kind==="point" && r.test===current.id).length : 0]);
 }
+function matchesDraft(origin,source=view) {
+  return !origin || (origin.id===cell?.id && source.has("cell:"+origin.id) &&
+    origin.context===contextId(source,origin.id));
+}
+const staleHint="实物、封装阶段或测次已变化。原输入已保留，请核对并抄存后清空本档，重新录入。";
 function discardDraft() {
+  draftOrigin=null;
   suggestedContext=null;
   if (cell && !edit) localStorage.removeItem(draftKey());
   txt("draftHint","");
 }
 function rememberDraft(suggested=false) {
   if (edit || !cell) return;
+  if (draftOrigin && !matchesDraft(draftOrigin)) return;
+  if (dirty) draftOrigin??={id:cell.id,context:contextId()};
   suggestedContext=suggested ? contextId() : null;
   try {
     if (!dirty && !suggested) return discardDraft();
     const values=Object.fromEntries(["laser","wave",...pointFields].map(k=>[k,$(k).value]));
-    localStorage.setItem(draftKey(),JSON.stringify({context:contextId(),values,suggested,preset:$("preset").value,selectedTemplate}));
+    localStorage.setItem(draftKey(),JSON.stringify({context:draftOrigin?.context??suggestedContext,values,suggested,preset:$("preset").value,selectedTemplate}));
     if (!suggested) txt("draftHint","本档草稿仅存本机，点保存后同步");
   } catch { txt("draftHint","草稿未能保存，请尽快保存本档"); }
 }
@@ -50,10 +62,7 @@ function restoreDraft() {
     return;
   }
   const draft=JSON.parse(raw);
-  if (draft.context!==contextId()) {
-    txt("draftHint","测次或阶段已变化，未套用旧草稿。");
-    return;
-  }
+  if (draft.suggested && draft.context!==contextId()) return discardDraft();
   for (const k of ["laser","wave",...pointFields]) $(k).value=draft.values[k];
   const t=draft.selectedTemplate;
   if (!active && t && t.values["激光器编号"]===draft.values.laser && String(t.values["波长 (nm)"])===draft.values.wave) {
@@ -61,7 +70,8 @@ function restoreDraft() {
     $("preset").value=t.id;
   }
   dirty=!(draft.suggested && active && !hasElectricalReading() && !hasManualConditions(number("nominal")));
-  if (!dirty) suggestedContext=draft.context;
+  if (dirty) draftOrigin={id:cell.id,context:draft.context};
+  else suggestedContext=draft.context;
   updateEff();
   txt("draftHint",dirty ? "已恢复本机草稿，核对后请保存本档" : "继续测量 "+number("nominal")+" W，尚未记录本档。");
 }
@@ -135,7 +145,12 @@ function showPowers() {
 function resetPoint() {
   txt("switchHint","");
   discardDraft();
-  $("save").disabled=false;
+  if (beforeEdit) {
+    $("laser").value=beforeEdit.laser;
+    $("wave").value=beforeEdit.wave;
+    selectedTemplate=beforeEdit.template;
+    beforeEdit=null;
+  }
   edit = null;
   dirty = false;
   for (const name of [...pointFields,"reason"]) $(name).value = "";
@@ -148,6 +163,8 @@ function resetPoint() {
 function editPoint(p) {
   if (dirty && !confirm("放弃当前未保存的输入？")) return;
   discardDraft();
+  // 连续切换历史测点时只保留进入更正前的设备。
+  beforeEdit??={laser:$("laser").value,wave:$("wave").value,template:selectedTemplate};
   edit = view.get("point:"+p.id);
   dirty=true;
   render(state);
@@ -218,7 +235,7 @@ function showHistory(tests) {
   }
 }
 function render(s) {
-  const was = cell?.id, prior = active?.id;
+  const was = cell?.id;
   state=s; view=project(s);
   const templates=records("template").filter(t=>!t.removed && t.item.kind==="laser");
   if (selectedTemplate && !dirty && !templates.some(t=>t.id===selectedTemplate.id && t.item.rev===selectedTemplate.rev))
@@ -261,9 +278,20 @@ function render(s) {
   const shown = edit ? find("test",edit.row.test) : active;
   txt("stage",edit?(shown.stage==="assembled"?"更正封装后读数":"更正焊后读数"):assembly?"完整封装后测试":"焊后测试（可跳过）");
   txt("number","第 "+(shown?.visit??tests.length+1)+" 次 · 已存 "+(shown?points(shown.id).length:0)+" 档");
-  if (dirty && was && (was!==cell.id || prior!==active?.id)) {
-    txt("warning","记录已在其他位置变更，请先抄下尚未保存的输入并刷新核对。");
-    $("save").disabled=true;
+  if (!was && !dirty && !edit) restoreDraft();
+  // 先检查再回填设备，避免新测次的激光器覆盖旧草稿。刷新后也只允许核对和清空。
+  const stale=!matchesDraft(draftOrigin);
+  $("save").disabled=stale;
+  for (const id of ["laser","wave",...pointFields]) $(id).readOnly=stale;
+  if (stale) {
+    const [test,assembled,count]=JSON.parse(draftOrigin.context);
+    txt("stage",assembled?"封装后草稿待核对":"焊后草稿待核对");
+    txt("number","原第 "+(test ? count : count+1)+" 次");
+    txt("draftHint",staleHint);
+    $("presetRow").hidden=$("quickRow").hidden=$("reference").hidden=$("finish").hidden=true;
+    $("clearPoint").hidden=false;
+    showHistory(tests);
+    return;
   }
   $("presetRow").hidden ||= !!shown;
   $("laser").disabled=$("wave").disabled=!!shown;
@@ -272,7 +300,6 @@ function render(s) {
     $("laser").value=shown.laser["激光器编号"];
     $("wave").value=shown.laser["波长 (nm)"];
   }
-  if (!was && !dirty && !edit) restoreDraft();
   showPowers();
   showHistory(tests);
 }
@@ -291,12 +318,16 @@ async function sync() {
     if (rerun) { rerun=false; void sync(); }
   }
 }
-async function save(change, message, done=()=>{}) {
+async function save(change, message, done=()=>{}, origin=null) {
   if (saving) return;
   saving=true;
   const op={id:uuid(),...change}, selected=cell?.id;
   try {
-    const result=await local(s=>enqueue(s,op,selected));
+    const result=await local(s=>{
+      // 同一浏览器的另一标签页可能已更新本机库，事务内再检查一次。
+      if (origin) check(matchesDraft(origin,project(s)),staleHint);
+      return enqueue(s,op,selected);
+    });
     done();
     render(result.state);
     txt("message",result.value?message+"，已存本机":"记录已存在，没有重复写入");
@@ -438,6 +469,7 @@ function bind() {
     rememberDraft();
   };
   $("reading").onsubmit=action(async()=>{
+    check(matchesDraft(draftOrigin),staleHint);
     const at=new Date().toISOString(), rows=[];
     const test=edit?.row.test || active?.id || uuid();
     if (selectedTemplate && !active && !edit)
@@ -450,12 +482,11 @@ function bind() {
         ...(selectedTemplate?.calibration ? {template:selectedTemplate.id+":"+selectedTemplate.rev,
           "标定版本":selectedTemplate.name+" · r"+selectedTemplate.rev,"标定表":selectedTemplate.calibration} : {})}});
     const no=edit?.row.no ?? (points(test).at(-1)?.no??0)+1;
-    check(!$("save").disabled,"读取的测次已变化，请先刷新核对");
     const values=Object.fromEntries(pointFields.map(k=>[k,number(k)]));
     rows.push({...edit?.row,...values,kind:"point",test,no,id:test+"."+no,at});
     const change=edit?{rows,base:edit.version,reason:$("reason").value.trim() || "更正读数"}:{rows};
     const correcting=!!edit;
-    const saved=await save(change,values.nominal+" W"+(correcting?" 已更正":""),resetPoint);
+    const saved=await save(change,values.nominal+" W"+(correcting?" 已更正":""),resetPoint,draftOrigin);
     if (saved && !correcting) afterPointSaved(test,values.nominal);
   });
   $("cancel").onclick=()=>{ resetPoint(); render(state); };
