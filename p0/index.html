@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>光电池 · 现场记录</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>光电池 <span>现场记录</span></h1>
+  <button id="sync">立即同步</button>
+</div></header>
+<main class="wrap">
+  <div class="row shortcuts">
+    <a href="/workshop">蓝膜盘 · 焊接与追溯 →</a>
+    <button id="profile" class="quiet">操作人 / 配对</button>
+  </div>
+  <div class="status"><strong id="link">连接中</strong><span id="status">正在读取本机记录</span></div>
+  <div id="warning" role="alert"></div>
+  <div id="message" role="status"></div>
+  <section>
+    <div class="row"><h2>选择实物</h2><button class="quiet" id="import">接收交接文件</button></div>
+    <input id="file" type="file" accept=".json" hidden>
+    <p id="empty">先在「蓝膜盘 · 焊接与追溯」建盘并完成焊接绑定，或接收旧版非演示盘交接文件。</p>
+    <select id="cells" aria-label="实物号" hidden></select>
+    <p id="identity"></p>
+    <form id="assembly" hidden>
+      <label>散热结构型号<input id="cooler" required maxlength="80"></label>
+      <button class="quiet">确认后续封装</button>
+    </form>
+  </section>
+  <section id="measure" hidden>
+    <div class="row"><h2 id="stage"></h2><span id="number"></span></div>
+    <form id="reading">
+      <label id="presetRow" hidden>激光器模板 / 标定版本<select id="preset"></select></label>
+      <div id="quickRow" hidden>
+        <div class="row">
+          <label for="quick">预设功率档位</label>
+          <label class="advance"><input type="checkbox" id="autoNext" checked>保存后自动换档</label>
+        </div>
+        <select id="quick"></select>
+      </div>
+      <div id="switchHint" role="alert"></div>
+      <div id="reference" hidden>
+        <strong id="referenceValue"></strong>
+        <details><summary id="referenceName"></summary>
+          <table><thead><tr><th>名义档 W</th><th>电流 A</th><th>光功率 W</th></tr></thead><tbody id="referenceRows"></tbody></table>
+        </details>
+        <small>按标定值预填，可按本次实测修改。</small>
+      </div>
+      <div class="grid">
+        <label>激光器编号<input id="laser" required maxlength="80" placeholder="设备编号"></label>
+        <label>波长 (nm)<input id="wave" type="number" min="0.01" step="any" inputmode="decimal" required placeholder="808 / 1550"></label>
+        <label>名义档 (W)<input id="nominal" type="number" inputmode="decimal" min="0.000001" step="any" required></label>
+        <label>实际入射 (W)<input id="input" type="number" inputmode="decimal" min="0" step="any" placeholder="待测可空"></label>
+        <label>最大输出 (W)<input id="output" type="number" inputmode="decimal" min="0" step="any" required></label>
+        <label>MPPV (V)<input id="vmpp" type="number" step="any" inputmode="decimal" placeholder="可空"></label>
+        <label>驱动电流 (A)<input id="drive" type="number" step="any" inputmode="decimal" min="0" placeholder="可空"></label>
+        <label>转换效率<output id="eff">—</output></label>
+      </div>
+      <label id="correction" hidden>更正原因<input id="reason" placeholder="可选" maxlength="200"></label>
+      <small id="draftHint" role="status"></small><div class="actions"><button type="button" id="clearPoint" class="quiet" hidden>清空本档</button><button id="save">保存本档</button><button id="cancel" class="quiet" type="button" hidden>取消更正</button>
+      <button id="finish" class="quiet" type="button" hidden>结束本次测试</button></div>
+    </form>
+    <small>新测点草稿仅保存在当前浏览器。每档点“保存本档”后才会同步。</small>
+  </section>
+  <section id="history" hidden><h2>测点记录</h2><div id="results"></div></section>
+  <section>
+    <div class="row"><h2>本机数据</h2><button id="packet" class="quiet">导出待传记录</button><button id="export" class="quiet">导出本机备份</button></div>
+    <p id="counts"></p><p id="shell"></p>
+    <details id="conflicts" hidden><summary>待核对记录</summary><div id="issues"></div></details>
+    <small>清理浏览器可能删除待传数据。备份只在空白浏览器通过“接收交接文件”恢复。</small>
+  </section>
+</main>
+</body></html>

@@ -68,6 +68,7 @@ function render() {
   restore();
   bindTemplateControls();
   bindTraceControls();
+  window.hub?.mount();
 }
 function go(to, id = current, save = true) {
   if (save) saveDraft();
@@ -76,6 +77,7 @@ function go(to, id = current, save = true) {
   zoom = false;
   page = to;
   current = id;
+  window.hub?.remember();
   query = "";
   if (filter && sample()?.batch !== filter) filter = 0;
   document.body.classList.remove("open");
@@ -110,7 +112,7 @@ document.addEventListener("submit", (e) => {
   if (e.target.id === "create") create(e.target, e.submitter?.value);
   else if (e.target.id === "draft") {
     saveDraft();
-    notify("草稿已暂存，刷新页面后清空");
+    notify(window.hub ? "草稿保存在当前设备" : "草稿已暂存，刷新页面后清空");
   }
 });
 document.addEventListener("change", (e) => {
@@ -143,6 +145,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 document.addEventListener("fullscreenchange", () => {
+  if (window.hub) return;
   document.querySelector('[data-act="full"]').innerHTML = icon(
     document.fullscreenElement ? "shrink" : "expand",
   );
@@ -222,7 +225,7 @@ document.addEventListener("click", (e) => {
       break;
     case "save":
       saveDraft();
-      notify("草稿已暂存，刷新页面后清空");
+      notify(window.hub ? "草稿保存在当前设备" : "草稿已暂存，刷新页面后清空");
       break;
     case "add":
       addRow();
@@ -258,4 +261,4 @@ document.addEventListener("click", (e) => {
       break;
   }
 });
-render();
+if (!document.body.dataset.workshop) render();

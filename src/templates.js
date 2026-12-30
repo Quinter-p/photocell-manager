@@ -39,6 +39,7 @@ let libraryTab = "board";
 const library = readLibrary();
 
 function readLibrary() {
+  if (document.body.dataset.workshop) return {items:[]};
   try {
     const raw = localStorage.getItem(libraryKey);
     const items = raw === null ? [] : JSON.parse(raw);
@@ -66,7 +67,11 @@ function readLibrary() {
     return { items: [], warning: "无法读取本机模板，请检查浏览器存储。原有数据不会被覆盖。" };
   }
 }
-function writeLibrary(items) {
+async function writeLibrary(items) {
+  if (window.hub) {
+    try { await window.hub.saveLibrary(items); return ""; }
+    catch (err) { return err.message; }
+  }
   if (library.warning) return library.warning;
   try {
     if (localStorage.getItem(libraryKey) !== library.raw)
@@ -109,6 +114,7 @@ function templateCards() {
     .map((t) => {
       const pairs = c.fields.map((k) => [k, t.values[k]]).filter(([, v]) => v);
       if (t.powers.length) pairs.push(["功率档位 (W)", t.powers.join("、")]);
+      if (t.calibration) pairs.push(["标定表",t.calibration.length+" 档 · r"+t.rev]);
       if (t.condition) pairs.push(["默认复测条件", t.condition]);
       if (![t.name, ...pairs.flat()].some((v) => v.toLowerCase().includes(query.trim().toLowerCase())))
         return "";
@@ -155,7 +161,10 @@ function editTemplate(kind, original, copy = false, fromStage = false) {
   const name = copy ? original.name + " 副本" : original?.name || values[c.fields[0]] || "";
   const additional =
     kind === "laser"
-      ? `<label class="wide">预设功率档位 (W)<input name="powers" placeholder="例如 2, 4, 6, 8" value="${original?.powers.join(", ") || ""}"></label>`
+      ? `<label class="wide">预设功率档位 (W)<input name="powers" placeholder="例如 2, 4, 6, 8" value="${original?.powers.join(", ") || ""}"></label>
+        <label class="wide">标定表（选填） · 名义档 W　驱动电流 A　光功率 W
+          <textarea name="calibration" rows="5" placeholder="每行三列，可从 Excel 粘贴。填写后按表生成档位。">${safe((original?.calibration||[]).map(p=>[p.nominal,p.drive,p.input].join("\t")).join("\n"))}</textarea>
+        </label><small class="wide">每行填写三个正数，可用空格、逗号或制表符分隔。重新标定建议复制模板后另取版本名。</small>`
       : kind === "cooler"
         ? `<label class="wide">默认复测条件<input name="condition" maxlength="160" placeholder="选填" value="${safe(original?.condition || "")}"></label>`
         : "";
@@ -171,7 +180,7 @@ function editTemplate(kind, original, copy = false, fromStage = false) {
   );
   const form = $("templateForm");
   form.elements.namedItem(c.fields[0]).required = true;
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     const fail = (msg) => {
       $("tplError").textContent = msg;
@@ -196,7 +205,21 @@ function editTemplate(kind, original, copy = false, fromStage = false) {
         return fail("请检查" + k + "的数值。");
     }
     const powerText = data.get("powers")?.trim();
-    const powers = powerText ? powerText.split(/[,，、;；\s]+/).map(Number) : [];
+    let powers = powerText ? powerText.split(/[,，、;；\s]+/).map(Number) : [];
+    const raw=data.get("calibration")?.trim();
+    let calibration;
+    if (raw) {
+      if (!values["波长 (nm)"]) return fail("请填写激光器波长。");
+      calibration=[];
+      for (const line of raw.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const row=line.trim().split(/\s*[,，]\s*|\s+/).map(Number);
+        if (row.length!==3 || row.some(n=>!Number.isFinite(n) || n<=0))
+          return fail("请检查标定表第 "+(calibration.length+1)+" 行，应为名义档、电流、光功率三个正数。");
+        calibration.push({nominal:row[0],drive:row[1],input:row[2]});
+      }
+      powers=calibration.map(p=>p.nominal);
+    }
     if (powers.some((p) => !Number.isFinite(p) || p <= 0) || new Set(powers).size !== powers.length)
       return fail("请输入不重复的正数功率档位，用逗号分隔。");
     const t = {
@@ -204,13 +227,14 @@ function editTemplate(kind, original, copy = false, fromStage = false) {
       name,
       values,
       powers,
+      ...(calibration ? {calibration} : {}),
       condition: data.get("condition")?.trim() || "",
       id: edit
         ? original.id
         : Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-"),
       rev: edit ? original.rev + 1 : 1,
     };
-    const error = writeLibrary(
+    const error = await writeLibrary(
       edit ? library.items.map((x) => (x === original ? t : x)) : [t, ...library.items],
     );
     if (error) return fail(error);
@@ -233,8 +257,8 @@ function removeTemplate(t) {
     `<p>确定删除「${safe(t.name)}」？已填的样片参数会保留。</p><p class="tplError" id="tplError" role="alert"></p>`,
     btn("close", "取消") + btn("confirmRemove", "确认删除", "btn removeBtn"),
   );
-  modal.querySelector('[data-act="confirmRemove"]').onclick = () => {
-    const error = writeLibrary(library.items.filter((x) => x !== t));
+  modal.querySelector('[data-act="confirmRemove"]').onclick = async () => {
+    const error = await writeLibrary(library.items.filter((x) => x !== t));
     if (error) {
       $("tplError").textContent = error;
       return;
@@ -245,6 +269,23 @@ function removeTemplate(t) {
   };
 }
 
+function currentLaser() {
+  return templatesOf("laser").find(t=>templateValue(t)===$("tpl-laser")?.value);
+}
+function calibratedRow(row,t) {
+  const cells=row.querySelectorAll("input");
+  const p=t?.calibration?.find(x=>x.nominal===cells[0].valueAsNumber);
+  const i=page===5?2:5;
+  cells[i].value=p?.input??"";
+  cells[i+1].value=p?.drive??"";
+}
+function hasTestInputs(t) {
+  return readPoints().some(p=>{
+    const ref=t?.calibration?.find(c=>c.nominal===p.nominal);
+    return [p.output,p.vmpp,p.voc,p.impp].some(v=>v!==null) ||
+      (p.input!=null && p.input!==ref?.input) || (p.drive!=null && p.drive!==ref?.drive);
+  });
+}
 function applyTemplate(t) {
   const form = $("draft");
   for (const k of equipment[t.kind].fields) form.elements.namedItem(k).value = t.values[k];
@@ -258,6 +299,17 @@ function applyTemplate(t) {
   }
   if (t.kind === "laser" && t.powers.length) {
     const rows = $("testRows");
+    if (t.calibration) {
+      rows.replaceChildren();
+      for (const p of t.powers) {
+        addRow(p);
+        calibratedRow(rows.lastElementChild,t);
+      }
+      showEfficiency();
+      saveDraft();
+      notify("已带入标定电流和光功率，仅保存有电测读数的档位。");
+      return;
+    }
     // 只替换未动过的预设档位。修改过的入射光功率和其他实测列都留在原行。
     if (
       [...rows.querySelectorAll("input")].some((el) => el.value !== el.defaultValue || el.validity.badInput)
@@ -282,17 +334,29 @@ function bindTemplateControls() {
       select = $("tpl-" + kind);
     if (!select.value) select.value = "";
     let previous = select.value;
+    if (kind==="laser" && $("testRows")) {
+      $("testRows").addEventListener("input",e=>{
+        const row=e.target.closest("tr");
+        if (currentLaser()?.calibration && row?.querySelector("input")===e.target) {
+          calibratedRow(row,currentLaser());
+          showEfficiency();
+        }
+      });
+    }
     select.onchange = () => {
       if (select.value === "new") {
         select.value = previous;
         editTemplate(kind);
         return;
       }
-      if (kind === "laser" && sample()?.trace?.cell && readPoints().some(({nominal,...p}) =>
-          Object.values(p).some((v) => v !== null))) {
+      const prior=templatesOf("laser").find(t=>templateValue(t)===previous);
+      if (kind==="laser" && $("testRows") && hasTestInputs(prior)) {
         select.value = previous;
         notify("已有读数，请先保存本次测试，或核对并清空读数后再切换设备。");
         return;
+      }
+      if (kind==="laser" && prior?.calibration && $("testRows")) {
+        for (const row of $("testRows").rows) calibratedRow(row,null);
       }
       previous = select.value;
       const t = templatesOf(kind).find((x) => templateValue(x) === select.value);
@@ -300,6 +364,14 @@ function bindTemplateControls() {
     };
     for (const k of equipment[kind].fields)
       $("draft").elements.namedItem(k).oninput = () => {
+        if (kind==="laser" && currentLaser()?.calibration && $("testRows")) {
+          if (hasTestInputs(currentLaser())) {
+            $("draft").elements.namedItem(k).value=currentLaser().values[k];
+            notify("请先保存本次测试，或清空电测读数后再换设备。");
+            return;
+          }
+          for (const row of $("testRows").rows) calibratedRow(row,null);
+        }
         select.value = "";
         previous = "";
       };
