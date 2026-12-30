@@ -1,13 +1,13 @@
-# 共享主库与离线记录
+# V0.4 共享版 · 共享主库与离线记录
 
 ## 本机启动
 
 使用 Node.js 24（本机已测 24.19.0），运行时无需 npm 安装。以下命令从仓库根目录运行。Windows 也可双击对应的 cmd，保留命令窗口，结束时按 Ctrl+C。
 
-| 用途 | 启动命令 | 浏览器地址 | 数据库 |
-| --- | --- | --- | --- |
-| 独立试用，已有一片虚构电池 | `node p0/server.mjs --demo` 或 [demo.cmd](demo.cmd) | http://127.0.0.1:8766/ | data/p0-demo.sqlite |
-| 本机主库，首次为空 | `node p0/server.mjs` 或 [start.cmd](start.cmd) | http://127.0.0.1:8765/ | data/photocell.sqlite |
+| 用途 | 启动命令 | 工序页 | 现场页 | 数据库 |
+| --- | --- | --- | --- | --- |
+| 独立试用，已有一片虚构电池 | `node p0/server.mjs --demo` 或 [demo.cmd](demo.cmd) | [蓝膜盘与焊接](http://127.0.0.1:8766/workshop) | [现场记录](http://127.0.0.1:8766/) | `data/p0-demo.sqlite` |
+| 本机主库，首次为空 | `node p0/server.mjs` 或 [start.cmd](start.cmd) | [蓝膜盘与焊接](http://127.0.0.1:8765/workshop) | [现场记录](http://127.0.0.1:8765/) | `data/photocell.sqlite` |
 
 默认仅监听本机。试用与主库的数据库、浏览器数据相互独立。试用库保留上次试用内容，隐藏文件交换。主库首次启动为空，已有 P0 库按版本升级，升级前建议备份。原来的本地版与单文件版继续独立运行，均不会自动导入。
 
