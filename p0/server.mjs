@@ -11,10 +11,23 @@ const files = new Map([
   ["/","text/html"], ["/style.css","text/css"], ["/sw.js","text/javascript"],
   ["/app.mjs","text/javascript"], ["/offline.mjs","text/javascript"], ["/model.mjs","text/javascript"]
 ]);
+for(const path of ["/legacy","/settings"])files.set(path,"text/html");
+files.set("/navigation.css","text/css");
+files.set("/navigation.js","text/javascript");
+const withNav=html=>html.replace("</head>",'<link rel="stylesheet" href="/navigation.css"><script defer src="/navigation.js"></script></head>');
 const workshop = readFileSync(new URL("../index.html",import.meta.url),"utf8")
   .replace("<body>",'<body data-workshop="true">')
   .replace("</body>",'<script type="module" src="/workshop.mjs"></script></body>')
   .replace("V0.3.1 本地版","共享工作区");
+files.set("/manage","text/html");
+files.set("/plot.js","text/javascript");
+files.set("/testing.mjs","text/javascript");
+const mobile=new Map([["/testing","index.html"],["/mobile.css","mobile.css"],["/mobile.js","mobile.js"],["/optics.png","optics.png"]]);
+for(const [path,asset] of mobile)files.set(path,asset.endsWith(".png")?"image/png":
+  asset.endsWith(".html")?"text/html":asset.endsWith(".css")?"text/css":"text/javascript");
+files.set("/manage.js","text/javascript");
+files.set("/manage.css","text/css");
+files.set("/manage-art.png","image/png");
 files.set("/workshop","text/html");
 files.set("/workshop.mjs","text/javascript");
 files.set("/records.mjs","text/javascript");
@@ -22,7 +35,8 @@ for (const [,asset] of workshop.matchAll(/(?:href|src)="(src\/[\w.-]+)"/g))
   files.set("/"+asset,asset.endsWith(".css")?"text/css":"text/javascript");
 
 export const defaultDB = fileURLToPath(new URL("../data/photocell.sqlite", import.meta.url));
-export function service(path = defaultDB, demoFile = null, lan = null) {
+export function service(path = defaultDB, demoFile = null, lan = null, previewOps = null) {
+  if(previewOps&&(path!==":memory:"||!demoFile||lan))throw Error("示例测点只允许在本机内存试用库使用");
   if (lan && (!isIPv4(lan.ip) || !lan.cert || !lan.key || !/^[A-Za-z0-9_-]{24,128}$/.test(lan.secret || "")))
     throw Error("局域网模式需配置 IPv4 地址、证书、私钥和随机访问码");
   const sessions = new Map();
@@ -44,6 +58,7 @@ export function service(path = defaultDB, demoFile = null, lan = null) {
   mkdirSync(dirname(path),{recursive:true});
   const repo = openMaster(path);
   if (demoFile && !repo.read().cursor.seq) repo.apply({id:"demo",file:demoFile});
+  if(previewOps)for(const op of previewOps)repo.apply(op);
   const handle = async (req,res) => {
     const send = (code, data, mime="application/json") => {
       res.writeHead(code,{"Content-Type":mime+"; charset=utf-8","Cache-Control":"no-store",
@@ -52,18 +67,36 @@ export function service(path = defaultDB, demoFile = null, lan = null) {
       res.end(Buffer.isBuffer(data) ? data : JSON.stringify(data));
     };
     try {
-      if (req.url.startsWith("/?cell=")) req.url="/";
+      if(req.method==="GET"&&/^\/(?:testing|workshop|manage|legacy)?\?cell=/.test(req.url))req.url=req.url.split("?")[0];
       const host = (lan?.ip || "127.0.0.1")+":"+req.socket.localPort;
       const origin = (lan?"https://":"http://")+host;
       if (req.headers.host !== host || (req.headers.origin && req.headers.origin !== origin))
         return send(403,{error:"请使用已配置的同源地址"});
       if (req.method==="GET" && req.url==="/favicon.ico") return send(204,null);
       if (req.method === "GET" && files.has(req.url)) {
-        if (req.url==="/workshop") return send(200, Buffer.from(demoFile ? workshop.replace("<body ",'<body data-demo="true" ') : workshop), "text/html");
-        const file = req.url === "/" ? "/index.html" : req.url.startsWith("/src/") ? "."+req.url : req.url;
+        const htmlPage=html=>send(200,Buffer.from(withNav(demoFile?html.replace(/<body\b/,previewOps?'<body data-demo="true" data-preview="true"':'<body data-demo="true"'):html)),"text/html");
+        if(req.url==="/")return htmlPage('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>光电池管理系统</title></head><body><a href="/manage">进入数据管理</a></body></html>');
+        if(req.url==="/settings"||req.url==="/legacy"){
+          const base=readFileSync(new URL("./index.html",import.meta.url),"utf8");
+          return htmlPage(req.url==="/settings"?base.replace("<body>",'<body data-settings="true">')
+            .replace("选择实物","数据导入").replaceAll("现场记录","系统设置"):base);
+        }
+        if(mobile.has(req.url)){
+          const data=readFileSync(new URL("../prototype/mobile/"+mobile.get(req.url),import.meta.url));
+          if(req.url!=="/testing")return send(200,data,files.get(req.url));
+          const html=data.toString().replace("<body>",'<body data-shared="true">')
+            .replace("现场测试原型","封装与测试");
+          return htmlPage(html);
+        }
+        if(req.url==="/workshop")return htmlPage(workshop);
+        if (req.url==="/manage-art.png")
+          return send(200,readFileSync(new URL("../prototype/mobile/optics.png",import.meta.url)),"image/png");
+        if (req.url==="/manage"){
+          const html=readFileSync(new URL("./manage.html",import.meta.url),"utf8");
+          return htmlPage(html);
+        }
+        const file = req.url.startsWith("/src/") ? "."+req.url : req.url;
         const source=readFileSync(new URL("."+file,import.meta.url));
-        if (demoFile && file === "/index.html")
-          return send(200,Buffer.from(source.toString().replace("<body>",'<body data-demo="true">')),files.get(req.url));
         return send(200,source,files.get(req.url));
       }
       if (req.method !== "POST" || !["/api/v1/sync","/api/v1/query","/api/v1/pair"].includes(req.url)) return send(404,{error:"无此接口"});
@@ -105,6 +138,17 @@ export function service(path = defaultDB, demoFile = null, lan = null) {
   return server;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const preview=process.argv.includes("--preview");
+  if(preview){
+    if(process.argv.includes("--lan")||process.argv.includes("--demo"))throw Error("曲线预览请单独使用 --preview");
+    const {file,operations}=(await import("./preview.mjs")).curvePreview();
+    const server=service(":memory:",file,null,operations);
+    // 每次启动使用新的本机端口，避免命中上次临时库的浏览器离线队列。
+    server.listen(0,"127.0.0.1",()=>console.log("虚构曲线预览，关闭后清空 · http://127.0.0.1:"+server.address().port+"/manage?cell=sample3"));
+  }else await startDatabase();
+}
+
+async function startDatabase(){
   const demo = process.argv.includes("--demo");
   const port = demo ? 8766 : 8765;
   const db = demo ? resolve(dirname(defaultDB),"p0-demo.sqlite") : defaultDB;

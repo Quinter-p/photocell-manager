@@ -14,16 +14,21 @@
 </div></header>
 <main class="wrap">
   <div class="row shortcuts">
-    <a href="/workshop">蓝膜盘 · 焊接与追溯 →</a>
     <button id="profile" class="quiet">操作人 / 配对</button>
   </div>
+  <section class="preferences">
+    <h2><label for="landing">默认工作区</label></h2>
+    <select id="landing"></select>
+    <small id="savedHome" role="status">只在此浏览器生效。手机也可以直接打开任一板块。</small>
+    <p><a href="/legacy">打开旧版读数与草稿</a></p>
+  </section>
   <div class="status"><strong id="link">连接中</strong><span id="status">正在读取本机记录</span></div>
   <div id="warning" role="alert"></div>
   <div id="message" role="status"></div>
   <section>
     <div class="row"><h2>选择实物</h2><button class="quiet" id="import">接收交接文件</button></div>
     <input id="file" type="file" accept=".json" hidden>
-    <p id="empty">先在「蓝膜盘 · 焊接与追溯」建盘并完成焊接绑定，或接收旧版非演示盘交接文件。</p>
+    <p id="empty">先在「取片与焊接」建盘并完成焊接绑定，或接收旧版非演示盘交接文件。</p>
     <select id="cells" aria-label="实物号" hidden></select>
     <p id="identity"></p>
     <form id="assembly" hidden>

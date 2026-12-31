@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>光电池管理系统 · 数据管理</title>
+  <link rel="stylesheet" href="/manage.css">
+  <script src="/plot.js" defer></script>
+  <script src="/manage.js" defer></script>
+</head>
+<body>
+<aside>
+  <div class="brand"><i></i>光电池管理系统</div>
+  <div class="rail">
+    <div class="spread"><h2>电池清单</h2><small id="count"></small><button id="reset">重置筛选</button></div>
+    <input id="search" type="search" placeholder="搜索编号、基板、外壳、批次" aria-label="搜索电池">
+    <div class="filters">
+      <select id="lot" aria-label="来料批次"></select><select id="batch" aria-label="取片批次"></select>
+      <select id="board" aria-label="基板型号"></select><select id="wave" aria-label="测试波长"></select>
+    </div>
+    <div id="bulk" class="spread" hidden><button id="all">全选筛选结果</button><button id="clear">清空</button></div>
+  </div>
+  <div id="list"></div>
+  <div class="bottom spread"><small id="source" role="status">读取中…</small><button id="reload">刷新</button></div>
+</aside>
+<main>
+  <header class="spread">
+    <nav><button id="one">单片档案</button><button id="many">多片对比</button></nav><select id="mode" aria-label="测试类型"><option value="regular">常规测试</option><option value="iv">I-V 测试</option><option value="stability">稳定性测试</option></select>
+    <div class="tools"><a id="locate" href="/workshop">蓝膜定位</a><a href="/testing" id="field">封装与测试</a>
+      <details id="export"><summary>导出数据</summary><div>
+        <button id="csv">测点明细 · CSV</button><button id="svg">曲线图 · SVG</button>
+        <button id="png">曲线图 · PNG</button></div></details>
+    </div>
+  </header>
+  <article id="view"></article>
+</main>
+<dialog id="zoom"><div class="spread"><h2>转换效率曲线</h2><button id="close">关闭</button></div><div id="large"></div></dialog>
+</body>
+</html>

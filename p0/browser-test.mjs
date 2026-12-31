@@ -21,7 +21,7 @@ try {
     page.setDefaultTimeout(5500);
     page.on("pageerror",e=>errors.push(e.message));
     page.on("dialog",d=>d.accept());
-    await page.goto(url);
+    await page.goto(url+'legacy');
     await wait(page,"shell","已就绪");
     await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
     return page;

@@ -248,17 +248,18 @@ function render(s) {
   const cells=records("cell").sort((a,b)=>a.code.localeCompare(b.code));
   const bad=s.conflicts.length;
   txt("status","本机已存 · 待传 "+s.pending.length+" · 待核对 "+bad);
-  txt("counts",records("tray").length+" 盘 · "+cells.length+" 片已焊 · "+records("test").length+" 次测试 · "+records("point").length+" 个测点");
+  txt("counts",records("tray").length+" 盘 · "+cells.length+" 片已焊 · "+(records("test").length+records("curve").length)+" 次测试 · "+(records("point").length+records("sample").length)+" 个测点");
   $("conflicts").hidden=!bad;
   $("issues").replaceChildren(...s.conflicts.map(c=>{
     const p=document.createElement("pre");
     p.textContent=c.error+"\n"+JSON.stringify(c.op,null,2);
     return p;
   }));
+  if(document.body.dataset.settings)return;
   cell = find("cell",was) || find("cell",target) || find("cell",s.selected) || cells[0];
   if (target && find("cell",target)) {
     cell=find("cell",target);
-    history.replaceState(null,"","/");
+    history.replaceState(null,"","/legacy");
   }
   $("cells").replaceChildren(...cells.map(c=>new Option(c.code,c.id)));
   $("empty").hidden=!!cell;
@@ -272,7 +273,7 @@ function render(s) {
   active=tests.find(t=>!find("finish",t.id));
   if (suggestedContext && !dirty && suggestedContext!==contextId()) resetPoint();
   txt("identity",find("tray",die.tray).code+" · "+die.pos+" · "+cell.model["基板型号"]+
-    (assembly?" · "+assembly.cooler["散热结构型号"]:" · 已焊接"));
+    (assembly?" · "+((find("housing",cell.id)?.name??assembly.cooler["散热结构型号"])||"外壳未登记"):" · 已焊接"));
   $("assembly").hidden=!!assembly || !!active;
   $("finish").hidden=!active || !!edit;
   const shown = edit ? find("test",edit.row.test) : active;
@@ -476,6 +477,7 @@ function bind() {
       check(selectedTemplate.values["激光器编号"]===$("laser").value && +selectedTemplate.values["波长 (nm)"]===number("wave"),
         "设备和所选模板不一致，请重新选择。");
     if (!active && !edit) rows.push({kind:"test",id:test,cell:cell.id,stage:find("assembly",cell.id)?"assembled":"welded",
+      housing:find("assembly",cell.id)?find("housing",cell.id)?.name:undefined,
       visit:records("test").filter(m=>m.cell===cell.id).length+1,at,
       laser:{"激光器编号":$("laser").value.trim(),"波长 (nm)":$("wave").value,
         "预设档位":selectedTemplate?.powers??[],
@@ -502,7 +504,7 @@ function bind() {
 }
 try {
   if (document.body.dataset.demo) {
-    document.querySelector("h1 span").textContent="独立试用";
+    document.querySelector("h1 span").textContent=document.body.dataset.settings?"系统设置":"旧版读数 · 试用库";
     document.title="光电池 · 独立试用";
     for (const id of ["import","packet","export"]) $(id).hidden=true;
     document.querySelector("#conflicts + small").textContent="试用数据保存在独立库。请仅填写虚构读数。";

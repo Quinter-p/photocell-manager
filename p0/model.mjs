@@ -39,6 +39,15 @@ function validatePoint(p) {
   check([p.output, p.voc, p.vmpp, p.impp].some(Number.isFinite), "缺少电测值");
 }
 
+// 曲线与常规功率点分开，避免旧工序页把一次扫描当成多个相同的功率档。
+function validateLaser(laser){
+  check(text(laser?.["激光器编号"]) && Number.isFinite(+laser["波长 (nm)"]) &&
+    +laser["波长 (nm)"]>0,"激光器或波长无效");
+  if(laser["标定表"]!==undefined){
+    check(text(laser["标定版本"]) && text(laser.template),"请保留标定来源");
+    validateCalibration(laser["标定表"],laser["预设档位"]);
+  }
+}
 function validate(r, get, list, prior) {
   const need = (k, id) => {
     const row = get(k, id);
@@ -47,6 +56,15 @@ function validate(r, get, list, prior) {
   };
   const unique = (ok, msg) => check(!list(r.kind).some(ok), msg);
   check(text(r.at), "缺少记录时间");
+  if(["test","curve"].includes(r.kind)){
+    if(r.housing!==undefined){
+      const original=get("assembly",r.cell)?.cooler;
+      const expected=get("housing",r.cell)?.name??(original?.unrecorded?"":original?.["散热结构型号"]??"");
+      check(r.housing===(r.stage==="assembled"?expected:""),"外壳已变更，请核对后重新测试");
+    }
+    if(r.ambient!=null)check(Number.isFinite(r.ambient)&&r.ambient>=-273.15,"环境温度无效");
+    if(r.note!=null)check(typeof r.note==="string"&&r.note.length<=500,"测试备注无效");
+  }
   switch (r.kind) {
     case "tray": {
       const disk = Number(r.code?.slice(8));
@@ -126,24 +144,62 @@ function validate(r, get, list, prior) {
       unique(x => x.die === r.die || x.code === code, "重复焊接绑定");
       break;
     }
+    case "housing":
+      need("cell",r.id);
+      check(typeof r.name==="string" && r.name===r.name.trim() && r.name.length<=80,"外壳型号无效");
+      check(!list("test").some(t=>t.cell===r.id&&t.stage==="assembled"&&!get("finish",t.id)) &&
+        !list("curve").some(t=>t.cell===r.id&&t.stage==="assembled"&&!get("curveEnd",t.id)),"请先结束当前封装测试再换壳");
+      break;
     case "assembly":
       need("cell", r.id);
       check(text(r.cooler?.["散热结构型号"]), "请填散热结构型号");
-      check(!list("test").some(x => x.cell === r.id && !get("finish",x.id)), "请先结束焊后测试");
+      check(!list("test").some(x => x.cell === r.id && !get("finish",x.id)) &&
+        !list("curve").some(x=>x.cell===r.id&&!get("curveEnd",x.id)), "请先结束焊后测试");
       break;
     case "test": {
       need("cell", r.cell);
       const previous = list("test").filter(x => x.cell === r.cell);
       check(r.visit === previous.length + 1 && previous.every(x => get("finish", x.id)), "已有进行中的测试或测次冲突");
       check(r.stage === (get("assembly", r.cell) ? "assembled" : "welded"), "测试与封装阶段不符");
-      check(text(r.laser?.["激光器编号"]) && Number.isFinite(+r.laser["波长 (nm)"]) &&
-        +r.laser["波长 (nm)"] > 0, "激光器或波长无效");
-      if (r.laser["标定表"]!==undefined) {
-        check(text(r.laser["标定版本"]) && text(r.laser.template),"请保留标定来源");
-        validateCalibration(r.laser["标定表"],r.laser["预设档位"]);
+      validateLaser(r.laser);
+      if(r.levels!==undefined)check(Array.isArray(r.levels)&&r.levels.length>0&&r.levels.length<=60&&
+        new Set(r.levels).size===r.levels.length&&r.levels.every(n=>nonnegative(n)&&n>0),"自定义功率档位无效");
+      check(!get("curve",r.id),"测试编号已被占用");
+      break;
+    }
+    case "curve": {
+      need("cell",r.cell);
+      check(!get("test",r.id)&&["iv","stability"].includes(r.mode),"曲线类型或编号无效");
+      check(r.stage===(get("assembly",r.cell)?"assembled":"welded"),"测试与封装阶段不符");
+      const previous=list("curve").filter(x=>x.cell===r.cell&&x.mode===r.mode);
+      check(r.visit===previous.length+1&&previous.every(x=>get("curveEnd",x.id)),"请先结束之前的同类测试");
+      validateLaser(r.laser);
+      check([r.power,r.fixed?.input].every(n=>nonnegative(n)&&n>0)&&
+        (r.fixed.drive==null||nonnegative(r.fixed.drive)),"请核对固定入射功率与驱动电流");
+      if(r.mode==="iv")check([r.start,r.step].every(n=>nonnegative(n)&&n>0),"起始电压及步长须为正数");
+      else check(typeof r.dual==="boolean","请指定探针模式");
+      break;
+    }
+    case "sample": {
+      const t=need("curve",r.test);
+      check(integer(r.no)&&(prior||!get("curveEnd",r.test)),"不能向已完成的曲线追加测点");
+      const key=t.mode==="iv"?"voltage":"time";
+      unique(x=>x.id!==r.id&&x.test===r.test&&x[key]===r[key],"同一曲线的采样点重复");
+      const fields=t.mode==="iv"?["voltage","current"]:["time","temp","inner","laserTemp","output","sampledAt"];
+      check(Object.keys(r).every(k=>["kind","id","test","no","at",...fields].includes(k)),"曲线测点字段不符");
+      if(t.mode==="iv")check(nonnegative(r.voltage)&&nonnegative(r.current),"电压和电流须为非负数");
+      else {
+        const temp=n=>Number.isFinite(n)&&n>=-273.15;
+        check(nonnegative(r.time)&&Number.isSafeInteger(r.sampledAt)&&Number.isFinite(new Date(r.sampledAt).getTime())&&
+          nonnegative(r.output)&&temp(r.temp)&&(t.dual?temp(r.inner):r.inner==null)&&
+          (r.laserTemp==null||temp(r.laserTemp)),"请核对采样时间、温度及输出功率");
       }
       break;
     }
+    case "curveEnd":
+      need("curve",r.id);
+      check(list("sample").some(p=>p.test===r.id),"空曲线不能结束");
+      break;
     case "point":
       need("test", r.test);
       check(r.id === r.test + "." + r.no && (prior || !get("finish", r.test)), "不能给已结束测试新增测点");
@@ -207,7 +263,7 @@ export function fromTray(file, existing) {
     }
     for (const m of x.tests) {
       if (m.stage === "assembled") assemble();
-      add("test",m.id,m.at,{cell:c.id,stage:m.stage,visit:m.visit,laser:m.laser});
+      add("test",m.id,m.at,{cell:c.id,stage:m.stage,visit:m.visit,laser:m.laser,housing:m.housing});
       m.points.forEach((p,i) => add("point",m.id+"."+(i+1),m.at,{...p,test:m.id,no:i+1}));
       // 旧文件没有结束时刻。已有测次保留原值，首次导入才沿用旧版的开始时刻。
       const ended=m.finishedAt ?? existing?.get("finish:"+m.id)?.row.at ?? m.at;
@@ -229,7 +285,7 @@ export function plan(state, op) {
   const get = (kind,id) => next.get(kind + ":" + id)?.row;
   const list = kind => Array.from(next.values(), x => x.row).filter(r => r.kind === kind);
   for (const row of rows) {
-    check(row.kind === "point" ? validId(row.test) && row.id === row.test + "." + row.no : validId(row.id),
+    check(["point","sample"].includes(row.kind) ? validId(row.test) && row.id === row.test + "." + row.no : validId(row.id),
       "记录 ID 无效");
     const key = keyOf(row), old = next.get(key);
     if (changed.has(key)) check(canonical(old.row)===canonical(row),"同一操作包含矛盾记录");
@@ -239,11 +295,11 @@ export function plan(state, op) {
       if (importing && row.kind === "point" &&
           ["nominal","input","output","drive","voc","vmpp","impp"].every(k=>(row[k]??null)===(old.row[k]??null))) continue;
       if (importing && row.kind === "tray" && canonical({...row,name:old.row.name}) === canonical(old.row)) continue;
-      check(!importing && rows.length === 1 && ["point","tray","template","testStatus"].includes(row.kind) && op.base === old.version &&
+      check(!importing && rows.length === 1 && ["point","sample","tray","template","testStatus","housing"].includes(row.kind) && op.base === old.version &&
         text(op.reason), "记录有差异，请核对 " + key);
     } else check(!op.base, "找不到待更正的原值");
-    if (row.kind === "finish" && !importing) {
-      const versions = Object.fromEntries(list("point").filter(p => p.test === row.id)
+    if (["finish","curveEnd"].includes(row.kind) && !importing) {
+      const versions = Object.fromEntries(list(row.kind==="finish"?"point":"sample").filter(p => p.test === row.id)
         .map(p => [p.id,next.get(keyOf(p)).version]));
       check(canonical(op.versions) === canonical(versions), "测点有变化，请核对后结束测试");
     }
