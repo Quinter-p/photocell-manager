@@ -37,7 +37,7 @@ const round=x=>Math.round(x*1e6)/1e6;
 const eta=p=>p.input>0 && p.output!=null?100*p.output/p.input:null;
 const elapsed=s=>Math.max(0,(Date.now()-s.started)/60000);
 const minutes=x=>Number(x.toFixed(2));
-// 计时显示时分秒，曲线显示名义分钟，明细保留实际经过时间。
+// 计时显示时分秒，曲线和明细按实际经过分钟显示。
 function clockText(value){
   const seconds=Math.floor(value*60+1e-8);
   return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
@@ -555,7 +555,7 @@ async function complete(s,another){
   if(another)selectCell(c,i=>{c.cell=i;setup();if(!c.phase||housing())begin();});
 }
 
-// 曲线用名义档位、设定电压或按采样顺序等距排列的名义分钟。
+// 曲线用名义档位、设定电压或实际经过分钟。
 const names={nominal:"档位 W",input:"入射 W",output:"输出 W",vmpp:"MPPV V",eta:"效率 %",voltage:"电压 V",
   current:"电流 A",time:"时间 min",temp:"电池 ℃",inner:"内部 ℃",laserTemp:"激光器 ℃",delta:"温差 ℃",drive:"电流 A"};
 const val=(p,k)=>k==="eta"?eta(p):k==="delta"?(p.inner==null?null:p.inner-p.temp):p[k];
@@ -565,7 +565,7 @@ function table(s){
   const cols=columns(s);
   const rows=s.points.map((p,i)=>`<tr>${cols.map(k=>{
     const v=val(p,k);
-    return `<td>${k==="time"?minutes(v):["eta","delta"].includes(k)?fmt(v):v??"—"}</td>`;
+    return `<td>${k==="time"?minuteLabel(v):["eta","delta"].includes(k)?fmt(v):v??"—"}</td>`;
   }).join("")}<td><button data-do="edit:${i}">更正</button></td></tr>`).join("");
   return `<div class="data"><table><thead><tr>${cols.map(k=>`<th>${names[k]}</th>`).join("")}<th></th></tr></thead>
     <tbody>${rows}</tbody></table>${rows?"":'<p class="empty">尚无已保存的测点</p>'}</div>`;
@@ -579,7 +579,7 @@ function chart(s,k){
   const factor=10**Math.floor(Math.log10(rawStep));
   const step=[1,1.5,2,2.5,3,4,5,6,8,10].find(n=>n*factor>=rawStep)*factor;
   const bottom=Math.floor(lo/step)*step-(lo===hi?2*step:0),top=bottom+step*Math.max(4,Math.ceil((hi-bottom)/step));
-  const x=v=>x1===x0?202:54+296*(s.mode===2?pts.findIndex(p=>p[0]===v)/(pts.length-1):(v-x0)/(x1-x0)),y=v=>192-158*(v-bottom)/(top-bottom);
+  const x=v=>54+296*linearFraction(v,x0,x1),y=v=>192-158*(v-bottom)/(top-bottom);
   const label=v=>Math.abs(v)<1e-9?0:Number(v.toPrecision(5));
   const divisions=Math.round((top-bottom)/step);
   const grid=Array.from({length:divisions+1},(_,i)=>{
@@ -589,8 +589,10 @@ function chart(s,k){
       <text x="47" y="${y(yy)+4}" text-anchor="end">${label(yy)}</text>
       `;
   }).join("");
-  const labels=pts.filter((p,i)=>i===pts.length-1||(!(i%Math.ceil(pts.length/7))&&x1!==x0&&x(x1)-x(p[0])>=36))
-    .map(([v])=>`<text x="${x(v)}" y="211" text-anchor="middle">${s.mode===2?Math.round(v):v}</text>`).join("");
+  const marks=s.mode===2?minuteTicks(x0,x1):pts
+    .filter((p,i)=>i===pts.length-1||(!(i%Math.ceil(pts.length/7))&&x1!==x0&&x(x1)-x(p[0])>=36))
+    .map(p=>p[0]);
+  const labels=marks.map(v=>`<text x="${x(v)}" y="211" text-anchor="middle">${s.mode===2&&x0===x1?minuteLabel(v):v}</text>`).join("");
   const path=pts.map(([a,b])=>x(a)+","+y(b)).join(" ");
   const cursor=pts.at(-1);
   return `<svg class="plot" viewBox="0 0 378 252" font-size="11" fill="#4c6978" role="img" aria-label="${names[k]}随${names[xKey]}变化">
@@ -598,13 +600,13 @@ function chart(s,k){
     <text x="4" y="15" font-size="13">${names[k]}</text>${grid}${labels}
     <polygon points="${x(x0)},192 ${path} ${x(x1)},192" fill="url(#wash)"/>
     <polyline points="${path}" stroke="#245eea" stroke-width="2.4" stroke-linejoin="round" fill="none"/>
-    ${pts.map(([a,b],index)=>`<circle class="dot" data-index="${index}" cx="${x(a)}" cy="${y(b)}" r="3.8" stroke="#fff" stroke-width="1.5" fill="#245eea"><title>${label(a)} · ${label(b)}</title></circle>`).join("")}
+    ${pts.map(([a,b],index)=>`<circle class="dot" data-index="${index}" cx="${x(a)}" cy="${y(b)}" r="3.8" stroke="#fff" stroke-width="1.5" fill="#245eea"><title>${s.mode===2?minuteLabel(a):label(a)} · ${label(b)}</title></circle>`).join("")}
     <text x="202" y="238" font-size="13" text-anchor="middle">${names[xKey]}</text></svg>
     <div class="inspect"><small>选中测点</small><b id="cursor">${describe(cursor,k,xKey)}</b></div>`;
 }
 function describe([x,y],k,xKey){
   const units=key=>names[key].split(" ")[1];
-  return (xKey==="time"?Math.round(x):x)+" "+units(xKey)+"　·　"+(k==="eta"?fmt(y):round(y))+" "+units(k);
+  return (xKey==="time"?minuteLabel(x):x)+" "+units(xKey)+"　·　"+(k==="eta"?fmt(y):round(y))+" "+units(k);
 }
 function bindPlot(s,k){
   const svg=app.querySelector(".plot");
@@ -630,7 +632,7 @@ function dataView(s,which=0){
   const keys=[["eta"],["current"],["temp","eta","output","laserTemp",...(s.dual?["inner","delta"]:[])]][s.mode];
   if(!keys.includes(metric))metric=keys[0];
   const detail=tab?`<div class="data"><select aria-label="曲线指标" class="metric" id="metric" ${keys.length===1?"hidden":""}>${keys.map(k=>`<option value="${k}" ${k===metric?"selected":""}>${names[k]}</option>`).join("")}</select>
-     ${chart(s,metric)}<p class="preview">${s.points.length} 个测点 · ${s.mode===2?"按采样点等距排布，分钟取整":"仅绘制有效值"}</p></div>`:"";
+     ${chart(s,metric)}<p class="preview">${s.points.length} 个测点 · ${s.mode===2?"按实际经过时间绘制":"仅绘制有效值"}</p></div>`:"";
   frame("records",header("已测数据",current()?"return":"history")+
     `<h2>${code(s)} · ${modes[s.mode]}测试</h2><p class="info">${housingInfo(s)} · ${calibrationName(s)}</p><p class="info">${batches[s.batch]} · ${s.mode?s.fixed.input+" W 入射":laserName(s)} · ${s.finished?"已结束":"进行中"}</p>
     ${previousTests(s).length>1?link("切换测次 · 第 "+previousTests(s).slice(previousTests(s).indexOf(s)).length+" 次","past"):""}

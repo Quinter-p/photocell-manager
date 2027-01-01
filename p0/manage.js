@@ -10,7 +10,7 @@ const types={regular:"常规测试",iv:"I-V 测试",stability:"稳定性测试"}
 const mode=()=>$("mode").value;
 const iv=()=>mode()==="iv",stable=()=>mode()==="stability";
 const matches=t=>(t.mode||"regular")===mode();
-const axis=p=>iv()?p.voltage:stable()?p.minute:p.nominal;
+const axis=p=>iv()?p.voltage:stable()?p.time:p.nominal;
 const axisUnit=()=>iv()?" V":stable()?" min":" W";
 const stage=t=>t.stage==="assembled"?"封装后":"焊后";
 const name=t=>stage(t)+(t.power?" · "+t.power+" W":"")+" · 第 "+t.visit+" 次"+(t.voided?" · 已作废":t.open?" · 进行中":"");
@@ -58,10 +58,13 @@ function filter(){
   focusId=single()?.id;point=0;render();
 }
 function spark(c){
-  const ys=test(c)?.points.map(p=>iv()?p.current:eta(p)).filter(Number.isFinite)||[];
-  if(ys.length<2)return "";
+  const points=(test(c)?.points||[]).map(p=>({x:axis(p),y:iv()?p.current:eta(p)})).filter(p=>Number.isFinite(p.y));
+  if(points.length<2)return "";
+  if(stable())points.sort((a,b)=>a.x-b.x);
+  const ys=points.map(p=>p.y);
+  const fraction=i=>stable()?linearFraction(points[i].x,points[0].x,points.at(-1).x):i/(ys.length-1);
   const lo=Math.min(...ys),range=Math.max(...ys)-lo||1;
-  return `<svg aria-hidden="true" viewBox="0 0 48 22"><polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${ys.map((v,i)=>(1+i*46/(ys.length-1))+","+(19-15*(v-lo)/range)).join(" ")}"/></svg>`;
+  return `<svg aria-hidden="true" viewBox="0 0 48 22"><polyline fill="none" stroke="currentColor" stroke-width="1.6" points="${ys.map((v,i)=>(1+46*fraction(i))+","+(19-15*(v-lo)/range)).join(" ")}"/></svg>`;
 }
 function list(){
   $("count").textContent=multi?"已选 "+shown().length+" / "+visible.length:visible.length+" 片";
@@ -114,7 +117,7 @@ function render(){
         <div class="spread"><h2>测点明细</h2>${pager}</div>
         <div class="scroll"><table><thead><tr>${columns(t).map(([title])=>"<th>"+title+"</th>").join("")}</tr></thead>
           <tbody>${data.map((p,i)=>`<tr data-point="${i}" tabindex="0">${columns(t).map(([,value])=>"<td>"+esc(value(p)??"—")+"</td>").join("")}</tr>`).join("")}</tbody></table></div>
-          <p id="conditions" class="meta"></p>${stable()?'<small>图中按采样点等距排布，时间取整至分钟。</small>':""}
+          <p id="conditions" class="meta"></p>${stable()?'<small>横轴按实际经过时间绘制。</small>':""}
       </section></div>`;
   }
   if($("plotArea"))update();
@@ -122,7 +125,7 @@ function render(){
 function plotTitle(){return stable()?"温度与效率":iv()?"I-V 曲线":"转换效率曲线";}
 function columns(t){
   if(iv())return [["电压 V",p=>p.voltage],["电流 A",p=>p.current],["功率 W",p=>fmt(p.voltage*p.current,3)]];
-  return [...(stable()?[["时间 min",p=>p.minute],["温度 ℃",p=>p.temp]]:[["档位 W",p=>p.nominal],["入射 W",p=>p.input]]),
+  return [...(stable()?[["时间 min",p=>minuteLabel(p.time)],["温度 ℃",p=>p.temp]]:[["档位 W",p=>p.nominal],["入射 W",p=>p.input]]),
     ["输出 W",p=>fmt(p.output,3)],["效率 %",p=>fmt(eta(p))],...(stable()?[]:[["MPPV V",p=>p.vmpp]])];
 }
 function update(){
@@ -135,7 +138,7 @@ function update(){
     $("numbers").innerHTML=(iv()?[["负载电压",p?.voltage??"—","V"],["输出电流",p?.current??"—","A"],["输出电功率",fmt(p?.voltage*p?.current,3),"W"]]:[["转换效率",fmt(eta(p)),"%"],stable()?["电池温度",p?.temp??"—","℃"]:["入射光功率",p?.input??"—","W"],["输出电功率",fmt(p?.output,3),"W"]])
       .map(([k,v,u])=>`<div><small>${k}</small><span><b>${esc(v)}</b> ${u}</span></div>`).join("");
     $("conditions").textContent=p?"名义 "+p.nominal+" W　·　驱动电流 "+(p.drive??"—")+" A"+(iv()||stable()?" · 实际入射 "+p.input+" W":"")+
-      (stable()?" · 实际经过 "+fmt(p.time,3)+" min · 激光器 "+(p.laserTemp??"—")+" ℃"+(p.inner!=null?" · 内部 "+p.inner+" ℃ · 温差 "+fmt(p.inner-p.temp)+" ℃":""):""):"未记录测点";
+      (stable()?" · 实际经过 "+minuteLabel(p.time)+" min · 激光器 "+(p.laserTemp??"—")+" ℃"+(p.inner!=null?" · 内部 "+p.inner+" ℃ · 温差 "+fmt(p.inner-p.temp)+" ℃":""):""):"未记录测点";
     for(const tr of document.querySelectorAll("[data-point]"))tr.classList.toggle("active",Number(tr.dataset.point)===point);
   }else{
     $("compareTable").innerHTML=`<table><thead><tr><th>实物编号</th><th>测次</th><th>入射 W</th><th>输出 W</th><th>效率 %</th><th></th></tr></thead><tbody>${shown().map(a=>{
@@ -165,7 +168,7 @@ function emptyPlot(c,t){
     ${actions}${fromFile?"":'<a href="'+esc($("field").getAttribute("href"))+'">去录入读数 →</a>'}</div>`;
 }
 
-// 横坐标用名义档或名义分钟，效率仍取实测入射值。同一分钟内多点保留先后，不合并。
+// 横坐标使用名义档、设定电压或实际经过时间，效率仍取实测入射值。
 function draw(file=false){
   const series=[],group=shown();
   for(const c of group){
@@ -175,8 +178,8 @@ function draw(file=false){
     const ink=multi?color(c):palette[0];
     const add=(title,key,paint,right=false)=>{
       const points=t.points.map((p,i)=>({
-        x:stable()?p.time:axis(p),y:key==="eta"?eta(p):p[key],i,hot:multi?p.nominal===level:point===i,
-        tip:axis(p)+axisUnit()+" · "+(key==="eta"?fmt(eta(p))+"%":p[key]+(key==="current"?" A":" ℃"))
+        x:axis(p),y:key==="eta"?eta(p):p[key],i,hot:multi?p.nominal===level:point===i,
+        tip:(stable()?minuteLabel(p.time):axis(p))+axisUnit()+" · "+(key==="eta"?fmt(eta(p))+"%":p[key]+(key==="current"?" A":" ℃"))
       })).filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y));
       series.push({label:title,points,ink:paint,right});
     };
@@ -190,7 +193,7 @@ function draw(file=false){
   return measurementPlot({series,title:stable()?single().short+" · "+power+" W 稳定性":iv()?"I-V 曲线":"转换效率",
     xTitle:stable()?"时间 / min":iv()?"负载电压 / V":"输入光功率 / W",
     yTitle:stable()?"温度 / ℃":iv()?"输出电流 / A":"转换效率 / %",
-    rightTitle:stable()?"转换效率 / %":null,category:stable(),file,wide:multi});
+    rightTitle:stable()?"转换效率 / %":null,timeAxis:stable(),file,wide:multi});
 }
 function download(data,type,ext){
   const url=URL.createObjectURL(new Blob([data],{type}));

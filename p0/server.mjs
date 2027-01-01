@@ -22,7 +22,7 @@ const workshop = readFileSync(new URL("../index.html",import.meta.url),"utf8")
 files.set("/manage","text/html");
 files.set("/plot.js","text/javascript");
 files.set("/testing.mjs","text/javascript");
-const mobile=new Map([["/testing","index.html"],["/mobile.css","mobile.css"],["/mobile.js","mobile.js"],["/optics.png","optics.png"]]);
+const mobile=new Map([["/testing","index.html"],["/mobile.css","mobile.css"],["/time-axis.js","time-axis.js"],["/mobile.js","mobile.js"],["/optics.png","optics.png"]]);
 for(const [path,asset] of mobile)files.set(path,asset.endsWith(".png")?"image/png":
   asset.endsWith(".html")?"text/html":asset.endsWith(".css")?"text/css":"text/javascript");
 files.set("/manage.js","text/javascript");

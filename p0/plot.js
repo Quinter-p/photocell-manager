@@ -1,6 +1,6 @@
 // 页面、放大视图和图片导出共用同一坐标及图例布局。
 "use strict";
-function measurementPlot({series,title,xTitle,yTitle,rightTitle,category,file,wide}){
+function measurementPlot({series,title,xTitle,yTitle,rightTitle,timeAxis,file,wide}){
   series=series.filter(s=>s.points.length);
   if(!series.length)return "";
   const width=file?1024:wide?960:640, height=file?400:wide?244:226;
@@ -18,7 +18,8 @@ function measurementPlot({series,title,xTitle,yTitle,rightTitle,category,file,wi
     return {pos:v=>bottom-height*(v-low)/(ticks*d),tick:i=>Number((low+i*d).toFixed(8))};
   }
   const main=scale(values(false)),secondary=rightTitle?scale(values(true)):null;
-  const x=v=>xs.length===1?(left+right)/2:left+(right-left)*(category?xs.indexOf(v)/(xs.length-1):(v-xs[0])/(xs.at(-1)-xs[0]));
+  const start=xs[0],end=xs.at(-1);
+  const x=v=>left+(right-left)*linearFraction(v,start,end);
   const text=(a,b,str,size=14,anchor="middle",extra="")=>
     `<text x="${a}" y="${b}" text-anchor="${anchor}" font-size="${size}" ${extra}>${esc(str)}</text>`;
   const axis=(a,label)=>text(a,top+height/2,label,16,"middle",`transform="rotate(-90 ${a} ${top+height/2})"`);
@@ -27,13 +28,13 @@ function measurementPlot({series,title,xTitle,yTitle,rightTitle,category,file,wi
     return `<path d="M${left} ${y}H${right}" stroke="#d8e0e4"/>`+
       text(left-11,y+5,main.tick(i),14,"end")+(secondary?text(right+10,y+5,secondary.tick(i),14,"start"):"");
   }).join("");
-  const stride=Math.max(1,Math.ceil(xs.length*49/(right-left)));
+  const marks=timeAxis?minuteTicks(start,end):xs;
   let last=-Infinity;
-  const labels=xs.map((v,i)=>{
+  const labels=marks.map((v,i)=>{
     const pos=x(v);
-    if(i!==xs.length-1&&((category?i%stride:pos-last<49)||i&&right-pos<46))return "";
+    if(i!==marks.length-1&&(pos-last<49||i&&x(marks.at(-1))-pos<46))return "";
     last=pos;
-    return text(pos,bottom+25,category?Math.round(v):Number(v.toFixed(5)));
+    return text(pos,bottom+25,timeAxis&&start!==end?v:Number(v.toFixed(5)));
   }).join("");
   const line=(x1,x2,y,ink)=>`<path d="M${x1} ${y}H${x2}" stroke="${ink}" stroke-width="3" stroke-linecap="round"/><circle cx="${(x1+x2)/2}" cy="${y}" r="4" fill="${ink}"/>`;
   // 用实际字体宽度换行，每行独立居中。
