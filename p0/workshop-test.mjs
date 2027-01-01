@@ -69,7 +69,7 @@ try {
   await phone.locator('[data-act="page:8"]').click();
   await phone.locator('[data-act="templateTab:laser"]').click();
   await phone.locator(".tplCard").filter({hasText:"L1"}).waitFor();
-  await phone.goto(url+"/");
+  await phone.goto(url+"/legacy");
   await phone.locator("#identity").filter({hasText:"Al-test"}).waitFor();
   await phone.context().setOffline(true);
   await phone.fill("#cooler","C1");await phone.click("#assembly button");
@@ -159,12 +159,16 @@ try {
   await phone.getByRole("button",{name:"已作废 · 恢复"}).click();
   await phone.locator("#status").filter({hasText:"待传 0 · 待核对 0"}).waitFor();
   await sync();
-  await act("page:5");
-  await pc.selectOption("#tpl-laser",{label:"L1"});
-  assert.equal(await pc.inputValue('[name="p0_2"]'),"1.98");
-  assert.equal(await pc.inputValue('[name="p0_3"]'),"0.75");
-  await fill("p0_1","0.70");await fill("p0_2","2");await fill("p0_4","5.12");
-  await act("measure");await confirm();await sync();
+  assert.equal(await pc.locator('#nav [data-act="page:5"]').count(),0);
+  await pc.click('#toolbar a[href^="/testing"]');
+  const tap=k=>pc.locator('[data-do="'+k+'"]:visible').last().click();
+  await tap("begin");await tap("retest");
+  assert.match(await pc.innerText(".panel"),/1.98/);
+  assert.match(await pc.innerText(".panel"),/0.75/);
+  await tap("incident");await pc.fill("#watts","2");await tap("accept");
+  await pc.fill("#reading","0.70");await pc.fill("#vmpp","5.12");
+  await tap("save");await tap("finish");await tap("done");
+  await pc.locator("#status").filter({hasText:"已同步"}).waitFor();
   const all=await query({kind:"tests",cellId:cell.cell_id});
   assert.equal(all.length,2);assert.equal(all[1].vmpp_v,5.12);
   // 再次离线，验证自动换档只依赖写入本机成功，不要求主库在线。

@@ -10,7 +10,7 @@ const empty={id:0,name:"暂无蓝膜盘",date:"",items:[],rows:1,cols:1,omit:[]}
 function displayStatus() {
   if ($("syncStatus")) {
     $("syncStatus").textContent=status+counts;
-    $("syncStatus").title="点击立即同步，待核对内容可在现场记录页查看";
+    $("syncStatus").title="点击立即同步，待核对内容可在系统设置中查看";
   }
 }
 function update(state,force=false,focus=null) {
@@ -74,6 +74,26 @@ function remember() {
   localStorage.setItem("pc-last-tray",tray.traceId);
   localStorage.setItem("pc-last-pos",sample()?.pos||"");
 }
+// 只整理共享版入口。蓝膜和焊接页面仍由原版 render 生成。
+function wireNavigation(selected){
+  const url=path=>path+"?cell="+encodeURIComponent(selected);
+  const nav=$("nav");
+  for(const label of nav.querySelectorAll(".navLabel")){
+    if(label.textContent==="报告管理")label.remove();
+    if(label.textContent==="封装与测试")label.textContent="取片与焊接";
+  }
+  for(const i of [4,5,6]){
+    nav.querySelector('[data-act="page:'+i+'"]')?.remove();
+    for(const button of $("main").querySelectorAll('[data-act="page:'+i+'"]')){
+      if(button.classList.contains("step")||!selected){button.remove();continue;}
+      button.removeAttribute("data-act");
+      button.textContent=i===6?"查看测试数据":"进入封装与测试";
+      button.onclick=()=>{saveDraft();location.assign(url(i===6?"/manage":"/testing"));};
+    }
+  }
+  if(!selected||page===LIST||page===LIBRARY)return "";
+  return '<a class="btn primary" href="'+url("/testing")+'">封装与测试</a><a class="btn" href="'+url("/manage")+'">查看测试数据</a>';
+}
 const hub={
   remember,
   async saveTray(before,after,pos) {
@@ -93,7 +113,7 @@ const hub={
     const tools=$("toolbar").querySelector(".tools");
     $("foot").querySelector("small").textContent=document.body.dataset.demo?"试用库":"共享版";
     const selected=sample()?.trace?.cell?.id;
-    tools.innerHTML='<a class="btn primary" href="/'+(selected?'?cell='+encodeURIComponent(selected):'')+'">现场记录</a>'+
+    tools.innerHTML=wireNavigation(selected)+
       '<button class="btn" id="syncStatus"></button><button class="btn" id="pairDevice"></button>';
     $("pairDevice").textContent=location.protocol==="https:"?"设备配对":identity().actor;
     $("pairDevice").onclick=async()=>{
@@ -112,7 +132,7 @@ const hub={
     }
     if ($("traceRows")) {
       const hint=$("main").querySelector(".hint");
-      if (hint) hint.textContent="同一盘一次只用一台设备发号。测试和工序自动同步，选择现场记录可查看、更正和备份。";
+      if (hint) hint.textContent="同一盘一次只用一台设备发号。测试和工序自动同步，可从数据管理查看结果，在系统设置中备份。";
     }
     if ($("draft")) {
       $("draft").addEventListener("input",saveDraft);
@@ -127,6 +147,17 @@ try {
   page=LIST;
   update((await local()).state,true);
   await sync();
+  const target=new URLSearchParams(location.search).get("cell");
+  if(target){
+    const t=store.trays.find(t=>t.items.some(i=>i.trace?.cell?.id===target));
+    if(t){
+      page=0;
+      filter=0;
+      update((await local()).state,true,{id:t.traceId,pos:t.items.find(i=>i.trace?.cell?.id===target).pos});
+      remember();
+    }else notify("未找到对应电池，请先同步");
+    history.replaceState(null,"","/workshop");
+  }
   modal.addEventListener("close",()=>{ if (delayed) void sync(); });
   window.addEventListener("online",sync);
   window.addEventListener("pageshow",e=>{ if (e.persisted) void sync(); });

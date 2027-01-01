@@ -1,6 +1,24 @@
 // 旧工序页面按盘显示。盘上数字 ID 只用于导航，写入和跨设备定位始终使用稳定 ID。
 import {fromTray,keyOf,canonical} from "./model.mjs";
 
+// 老测次沿用首次封装快照。换壳只更新对应实物的当前值，不回写旧档案。
+export function housingOf(view,id,test){
+  if(test?.stage==="welded")return "";
+  const original=view.get("assembly:"+id)?.row.cooler;
+  const initial=original?.unrecorded?"":original?.["散热结构型号"]??"";
+  return (test?test.housing:view.get("housing:"+id)?.row.name)??initial;
+}
+
+// 只供测试页与数据页使用，不向旧盘交接文件塞入新测次。
+export function curvesFor(view,cell){
+  const rows=Array.from(view.values(),v=>v.row);
+  return rows.filter(t=>t.kind==="curve"&&t.cell===cell).sort((a,b)=>a.visit-b.visit).map(t=>{
+    const points=rows.filter(p=>p.kind==="sample"&&p.test===t.id).sort((a,b)=>a.no-b.no)
+      .map(p=>({...p,input:t.fixed.input,drive:t.fixed.drive,nominal:t.power,minute:t.mode==="stability"?Math.round(p.time):undefined}));
+    const end=view.get("curveEnd:"+t.id)?.row;
+    return {...t,points,open:!end,finishedAt:end?.at};
+  });
+}
 export function workshopData(view, ids = new Map()) {
   const rows = Array.from(view.values(), entry=>entry.row);
   const all = kind=>rows.filter(r=>r.kind===kind);
@@ -38,7 +56,7 @@ export function workshopData(view, ids = new Map()) {
           .map(({nominal,input,output,drive,voc,vmpp,impp})=>({nominal,input:input??null,output:output??null,
             drive:drive??null,voc:voc??null,vmpp:vmpp??null,impp:impp??null}));
         const finish=get("finish",m.id);
-        return {id:m.id,visit:m.visit,stage:m.stage,at:m.at,laser:m.laser,points,
+        return {id:m.id,visit:m.visit,stage:m.stage,at:m.at,laser:m.laser,...(m.housing===undefined?{}:{housing:m.housing}),points,
           finishedAt:finish?.at,open:!finish,voided:!!get("testStatus",m.id)?.voided};
       });
       s.step=a?4:x.tests.some(m=>!m.voided && !m.open)?3:2;

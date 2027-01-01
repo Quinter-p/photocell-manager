@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { fixture,reserve } from "./fixture.mjs";
-import { workshopData } from "./records.mjs";
+import { workshopData,housingOf } from "./records.mjs";
 import { keyOf } from "./model.mjs";
 import { openMaster } from "./store.mjs";
 import { snapshot } from "./backup.mjs";
@@ -270,4 +270,21 @@ test("工序交接保留结束时间，旧文件可增量回传，真实差异�
   assert.equal(db.apply({id:"add",file:next}).changed,1);
   assert.equal(db.apply({id:"again",file:next}).changed,0);
   assert.equal(finishOf(db),finishedAt);
+});
+
+test("换壳保留旧测次，测量期间和过期更改不能覆盖当前外壳",t=>{
+  const m=master(t);
+  m.apply(start);m.apply(measure);
+  const swap={id:"choose",rows:[{kind:"housing",id:cell,name:"B",at}]};
+  assert.throws(()=>m.apply(swap),/结束当前/);
+  m.apply({id:"end",versions:{"T1.1":measure.id},rows:[{kind:"finish",id:"T1",at}]});
+  m.apply(swap);
+  const view=new Map(m.read().rows.map(v=>[keyOf(v.row),v]));
+  assert.equal(housingOf(view,cell,head),"S1");
+  assert.equal(housingOf(view,cell),"B");
+  assert.equal(housingOf(view,cell,{stage:"welded"}),"");
+  assert.throws(()=>m.apply({id:"old",rows:[{...head,id:"T2",visit:2,housing:"S1"}]}),/外壳已变更/);
+  assert.throws(()=>m.apply({id:"race",base:"outdated",reason:"换壳",rows:[{...swap.rows[0],name:"C"}]}),/差异/);
+  m.apply({id:"second",rows:[{...head,id:"T2",visit:2,housing:"B"}]});
+  assert.equal(m.query({kind:"history",key:"test:T2"})[0].row.housing,"B");
 });

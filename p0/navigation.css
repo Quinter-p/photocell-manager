@@ -1,0 +1,38 @@
+/* 共享版统一导航。独立 HTML 沿用原有布局。 */
+body{--bar:64px;--dock:0px;padding-top:var(--bar);padding-bottom:var(--dock)}
+#pcBar,#pcBar div,#pcBar a{display:flex;align-items:center}
+#pcBar{position:fixed;inset:0 0 auto;height:var(--bar);padding:0 clamp(18px,2vw,40px);background:white;z-index:20;box-shadow:0 1px 0 #13263815,0 2px 9px #04213e06;white-space:nowrap;font:15px/1.45 "Segoe UI","Microsoft YaHei",sans-serif}
+#pcBar a{padding:0;text-decoration:none;border-radius:0;gap:8px;color:#4b607e}
+#pcBar .pcBrand{font-weight:700;letter-spacing:-.6px;color:#11284a;font-size:20px;width:clamp(212px,18.5vw,305px)}
+#pcBar .pcBrand svg{width:33px;height:32px}
+#pcBar div{height:100%;gap:clamp(8px,1.6vw,35px)}
+#pcBar div a{height:100%;padding:0 10px;position:relative;justify-content:center;font-size:15px;font-weight:500}
+#pcBar div a:hover{background:#f3f7ff}
+#pcBar svg{width:19px;height:19px}
+#pcBar div a[aria-current]{color:#215dea;font-weight:700}
+#pcBar div a[aria-current]:after{content:"";position:absolute;bottom:0;background:#2866fa;height:3px;left:5px;right:5px;border-radius:3px 3px 0 0}
+#pcBar .pcEnv{font-size:13px;color:#455e80;margin-left:auto;padding:6px 10px;border-radius:8px;background:#eef4ff}
+body[data-demo] #pcBar .pcEnv{background:#fff3dd;color:#915610}
+body[data-workshop] aside{top:var(--bar);bottom:var(--dock)}
+body[data-workshop] .brand{display:none}
+body[data-workshop] #nav{padding-top:14px}
+body[data-workshop].zoom #pcBar{display:none}
+body[data-workshop] .tools a.btn{white-space:nowrap}
+@media(max-width:1000px){
+ #pcBar div{gap:3px}#pcBar div a{padding:0 6px;font-size:14px;gap:4px}#pcBar .pcBrand{font-size:17px;width:185px}
+}
+@media(max-width:869px){
+ body{--bar:46px;--dock:calc(60px + env(safe-area-inset-bottom))}
+ #pcBar{padding:0 14px}
+ #pcBar .pcBrand svg{width:26px}
+ #pcBar .pcEnv{font-size:12px;padding:4px 8px}
+ #pcBar div{position:fixed;inset:auto 0 0;display:grid;background:white;border-top:1px solid #dbe5ea;grid-template-columns:repeat(4,1fr);gap:0;height:var(--dock);padding-bottom:env(safe-area-inset-bottom)}
+ #pcBar div a{flex-direction:column;gap:3px;font-size:12px;padding:0}
+ #pcBar div a[aria-current]:after{left:30%;right:30%;top:0;bottom:auto;border-radius:0 0 3px 3px}
+ #pcBar div svg{width:21px;height:21px}
+ body[data-shared][data-page=entry]{--bar:0px;--dock:0px}
+ body[data-shared][data-page=entry] #pcBar{display:none}
+ body[data-workshop] #toolbar{flex-wrap:wrap;gap:5px;height:auto;min-height:58px;padding-block:8px}
+ body[data-workshop] #toolbar .tools{flex-wrap:wrap}
+ body[data-workshop] #toolbar .tools .btn{font-size:12px;min-width:0;padding-inline:7px}
+}
